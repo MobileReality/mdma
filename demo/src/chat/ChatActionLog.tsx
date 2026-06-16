@@ -1,5 +1,6 @@
 import { memo, useRef, useEffect } from 'react';
 import type { StoreAction } from '@mobile-reality/mdma-spec';
+import { serializeFiles } from '@mobile-reality/mdma-runtime';
 import type { ChatActionEntry } from './use-chat-action-log.js';
 
 export interface ChatActionLogProps {
@@ -12,15 +13,13 @@ function renderDetail(action: StoreAction) {
   if ('field' in action) {
     return (
       <span className="demo-event-detail">
-        .{action.field} = {JSON.stringify((action as { value: unknown }).value)}
+        .{action.field} = {JSON.stringify(serializeFiles((action as { value: unknown }).value))}
       </span>
     );
   }
   if ('actionId' in action) {
     return (
-      <span className="demo-event-detail">
-        action: {(action as { actionId: string }).actionId}
-      </span>
+      <span className="demo-event-detail">action: {(action as { actionId: string }).actionId}</span>
     );
   }
   return null;
@@ -48,9 +47,7 @@ export const ChatActionLog = memo(function ChatActionLog({
         title={isOpen ? 'Hide action log' : 'Show action log'}
       >
         {isOpen ? 'Hide Log' : 'Action Log'}
-        {events.length > 0 && (
-          <span className="chat-action-log-badge">{events.length}</span>
-        )}
+        {events.length > 0 && <span className="chat-action-log-badge">{events.length}</span>}
       </button>
 
       {isOpen && (

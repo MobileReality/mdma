@@ -36,6 +36,7 @@ describe('formHandler', () => {
         { name: 'email', type: 'email', label: 'Email' },
         { name: 'agree', type: 'checkbox', label: 'Agree' },
       ],
+      onSubmit: 'submit-f1',
     });
     expect(state.values.email).toBe('');
     expect(state.values.agree).toBe(false);
@@ -203,9 +204,7 @@ describe('webhookHandler', () => {
     const ctx = makeContext({ componentId: 'wh1', dispatch, policy: { enforce } });
     await webhookHandler.onAction?.(ctx, 'execute', undefined);
     expect(enforce).toHaveBeenCalledWith('webhook_call');
-    expect(dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'INTEGRATION_CALLED' }),
-    );
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'INTEGRATION_CALLED' }));
   });
 });
 

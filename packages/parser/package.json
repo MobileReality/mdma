@@ -1,6 +1,16 @@
 {
   "name": "@mobile-reality/mdma-parser",
-  "version": "0.1.0",
+  "version": "0.2.3",
+  "keywords": [
+    "mdma",
+    "markdown",
+    "ai",
+    "llm",
+    "interactive-document",
+    "remark",
+    "unified",
+    "parser"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -31,7 +41,15 @@
     "vitest": "^3.2.0",
     "zod": "^3.24.0"
   },
-  "files": ["dist"],
-  "publishConfig": { "access": "public" },
-  "repository": { "type": "git", "url": "git+https://github.com/MobileReality/mdma.git", "directory": "packages/parser" }
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MobileReality/mdma.git",
+    "directory": "packages/parser"
+  }
 }

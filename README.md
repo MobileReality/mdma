@@ -1,10 +1,20 @@
 <p align="center">
-  <img src="assets/logo.png" alt="MDMA Logo" width="600" />
+  <img src="assets/logo.svg" alt="MDMA Logo" width="160" />
 </p>
 
 <h1 align="center">MDMA</h1>
 <p align="center">Markdown Document with Mounted Applications</p>
 <p align="center">Interactive documents from Markdown. Built for next gen-apps</p>
+<p align="center">
+  <a href="https://mobilereality.github.io/mdma/"><b>🚀 Live Demo</b></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://mobilereality.github.io/mdma/#/docs"><b>📖 Docs</b></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://discord.gg/etGSuCuR7B"><b>💬 Discord</b></a>
+</p>
+
+
+
 
 ## Why MDMA?
 
@@ -13,7 +23,7 @@ AI conversations today are plain text — the user reads a response and manually
 No custom UI per use case. No parsing free-form text. The AI generates structured, validated components and your frontend renders them instantly.
 
 <p align="center">
-  <img src="assets/mdma.gif" alt="MDMA Demo" width="800" />
+  <img src="assets/mdma-3.gif" alt="MDMA Demo" width="800" />
 </p>
 
 ## What is MDMA?
@@ -52,13 +62,121 @@ onAction: submit
 ```
 ````
 
+
+## MDMA_AUTHOR prompt matrix
+
+Each cell shows the pass rate of the model-specialized MDMA_AUTHOR prompt variant on the listed eval suite.
+
+✅ 100% on the suite.
+
+🟡 Scoring between 80–99% on the suite.
+
+🔴 Scoring below 80% on the suite.
+
+
+| Variant | one-shot | one-shot with custom prompt | conversation | specific flow of conversation |
+| :--- | :---: | :---: | :---: | :---: |
+| **OpenAI** | | | | |
+| `gpt-5.5` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5.4` | ✅ | ✅ † | ✅ † | ✅ † |
+| `gpt-5.4-mini` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gpt-5.4-nano` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gpt-5.2` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5.1` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5` \[i] | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5-mini` \[i] | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gpt-5-nano` \[i] | ✅ | ✅ | 🟡 \* | 🟡 \* |
+| `gpt-4.1` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-4.1-mini` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gpt-4.1-nano` | ✅ | ✅ | ✅ \* | 🟡 \* |
+| **Anthropic** | | | | |
+| `claude-opus-4.7` | ✅ | ✅ | ✅ | ✅ |
+| `claude-opus-4.6` | ✅ | ✅ | ✅ | ✅ |
+| `claude-sonnet-4.6` | ✅ | ✅ | ✅ | ✅ |
+| `claude-haiku-4.5` | ✅ | ✅ | ✅ \* | ✅ \* |
+| **Google** | | | | |
+| `gemini-3.1-pro-preview` | ✅ | ✅ | ✅ | 🟡 ‡ |
+| `gemini-3.1-pro-preview-customtools` | ✅ | ✅ | ✅ | ✅ |
+| `gemini-3.1-flash-lite-preview` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gemini-3-flash-preview` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gemini-2.5-pro` | ✅ | ✅ | ✅ | ✅ |
+| `gemini-2.5-flash` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `gemini-2.5-flash-lite` | ✅ | ✅ | ✅ \* | ✅ \* |
+| **xAI** | | | | |
+| `grok-4.3` \[i] | 🟡 | 🔴 | 🔴 | 🔴 |
+| `grok-4.20` | ✅ | ✅ | ✅ | ✅ |
+| **Zhipu (z.ai)** | | | | |
+| `glm-4-plus` | TBD | TBD | TBD | TBD |
+| **Moonshot** | | | | |
+| `kimi-k2` | TBD | TBD | TBD | TBD |
+| **Alibaba** | | | | |
+| `qwen3-max` | TBD | TBD | TBD | TBD |
+| **MiniMax** | | | | |
+| `minimax-m1` | TBD | TBD | TBD | TBD |
+| **Other** | | | | |
+| *model* | — | — | — | — |
+
+
+> **Don't see your model?** Add a prompt variant under `packages/prompt-pack/src/prompts/mdma-author/<vendor>/` and open a PR — we'll run the eval suite and add it to this table.
+
+† **gpt-5.4 intermittent duplication bug** — `gpt-5.4` passes one-shot evals reliably but shows a non-deterministic output duplication in multi-turn, custom-prompt, and flow evals (~7–15% of runs). The model generates a complete, correct response and then immediately re-emits the entire output verbatim, causing `[duplicate-ids]` validation errors. This is a known model-level issue unrelated to the prompt variant. See the [OpenAI community thread](https://community.openai.com/t/seeing-intermittent-duplicate-strings-in-gpt-5-4-responses/1376651) for details. If this affects your use case, prefer `gpt-5.5` or `gpt-5.2`.
+
+‡ **gemini-3.1-pro-preview stochastic preamble loop** — on ~7–15% of flow-eval runs, the model emits a chain-of-thought as visible Markdown prose (e.g. `**Investigating Production Errors**` repeated 3–5 times) instead of opening a ```` ```mdma ```` block, producing either `[yaml-correctness: outside fenced block]` or `[duplicate-ids]` errors. Per Google's official Gemini 3 prompting guide, this is a model-level behavior driven by temperature/sampling — prompt-level fixes shift which test loops rather than eliminating the loops. If deterministic flow output matters, prefer `gemini-2.5-pro` for production multi-step flows.
+
+\* Smaller / lower-tier models from any lab (OpenAI mini · nano, Anthropic Haiku, Google Gemini Flash, etc.) pass our eval suites, which exercise short, structured test cases. In longer real-world conversations they tend to hallucinate, forget earlier turns, or drift from the spec. For production use that involves multi-turn dialogue or stateful flows, prefer the flagship-tier model from the same family.
+
+\[i] Noticeably slow response times — single-turn responses commonly take tens of seconds and full eval runs measure in minutes.
+
+
+## MDMA_FIXER prompt matrix
+
+Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant on the single-block fixer eval (15 tests covering structural fixes, bindings, PII, forms, tables/charts, approvals). The fixer is what powers automatic repair of LLM output that fails `validate()` — every supported model lands at ✅ via model-tailored inline guards (no-leading-separator, preserve-input-structure, table-key-direction, replace-all-placeholders, fix-all-listed-errors, etc.).
+
+✅ 100% on the single-block fixer eval (15/15).
+
+
+| Variant | single-block fixer | notes |
+| :--- | :---: | :--- |
+| **OpenAI** | | |
+| `gpt-5.5` | ✅ | |
+| `gpt-5.4` | ✅ | |
+| `gpt-5.4-mini` | ✅ | |
+| `gpt-5.4-nano` | ✅ | |
+| `gpt-5.2` | ✅ | |
+| `gpt-5.1` | ✅ | |
+| `gpt-5` | ✅ | |
+| `gpt-5-mini` | ✅ | |
+| `gpt-5-nano` | ✅ | |
+| `gpt-4.1` | ✅ | |
+| `gpt-4.1-mini` | ✅ | |
+| `gpt-4.1-nano` | ✅ | |
+| **Anthropic** | | |
+| `claude-opus-4.7` | ✅ | |
+| `claude-opus-4.6` | ✅ | |
+| `claude-sonnet` | ✅ | catch-all variant — matches `claude-sonnet-4-5`, `claude-sonnet-4-6`, etc. |
+| `claude-haiku` | ✅ | |
+| **Google** | | |
+| `gemini-3.1-pro-preview` | ✅ ‡ | requires OpenRouter `reasoning.exclude: true` (already wired in `evals/promptfooconfig.fixer.js`) |
+| `gemini-3.1-pro-preview-customtools` | ✅ ‡ | same `reasoning.exclude` requirement |
+| `gemini-3.1-flash-lite-preview` | ✅ | |
+| `gemini-3-flash-preview` | ✅ | |
+| `gemini-2.5-pro` | ✅ ‡ | same `reasoning.exclude` requirement |
+| `gemini-2.5-flash` | ✅ | |
+| `gemini-2.5-flash-lite` | ✅ | |
+| **xAI** | | |
+| `grok-4.3` | ✅ ‡ | minimal prompt + `reasoning.exclude: true` — extra framing regresses Grok 4.3 |
+| `grok-4.20` | ✅ | |
+
+‡ Reasoning-token leak suppression — for reasoning-flavoured Gemini Pro variants and Grok 4.3, the fixer would otherwise see visible "Thinking: **Topic**" prose prepended to every response. The eval config sets `passthrough.reasoning.exclude: true` (and the demo's `usePreviewValidation` does the same per-provider) to strip reasoning tokens from the response body at the API layer rather than at the prompt layer.
+
+
 ## Components
 
 9 built-in component types, all rendered out of the box by `@mobile-reality/mdma-renderer-react`:
 
 | Component | Type key | Description |
 |-----------|----------|-------------|
-| **Form** | `form` | Multi-field forms with text, email, number, select, textarea, checkbox, and datetime fields. Supports validation, required fields, default values, and sensitive (PII) flags. |
+| **Form** | `form` | Multi-field forms with text, email, number, select, textarea, checkbox, datetime, and file fields. Supports validation, required fields, default values, and sensitive (PII) flags. |
 | **Button** | `button` | Action buttons with `primary`, `secondary`, and `danger` variants. |
 | **Tasklist** | `tasklist` | Interactive checkbox task items with labels. |
 | **Table** | `table` | Data tables with typed columns and row data. |
@@ -153,10 +271,14 @@ store.dispatch({
 ### In a Chat
 
 ```typescript
-import { buildSystemPrompt } from '@mobile-reality/mdma-prompt-pack';
+import { buildSystemPrompt, getAuthorPromptVariant } from '@mobile-reality/mdma-prompt-pack';
 
-// Custom prompt prescribes exactly what the LLM should generate
+// Pick the prompt variant tuned for your model (falls back to default if unknown)
+const { prompt: authorPrompt } = getAuthorPromptVariant('google/gemini-2.5-pro');
+
+// Optionally layer a custom prompt on top for domain-specific generation
 const systemPrompt = buildSystemPrompt({
+  authorPrompt,
   customPrompt: `You are a bug tracking assistant. When a user reports a bug,
 always generate a single form component matching this exact structure:
 
@@ -194,7 +316,7 @@ const response = await fetch('https://api.openai.com/v1/chat/completions', {
   method: 'POST',
   headers: { Authorization: `Bearer ${apiKey}` },
   body: JSON.stringify({
-    model: 'gpt-4o',
+    model: 'gemini-2.5-pro',
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: 'The login page crashes after entering my password.' },
@@ -228,9 +350,10 @@ function App({ ast, store }) {
 | `@mobile-reality/mdma-runtime` | Headless state management engine for MDMA documents — like a mini state specialized for interactive documents. Manages reactive bindings, dispatches actions, enforces environment policies, and writes every event to a tamper-evident audit log with automatic PII redaction. |
 | `@mobile-reality/mdma-attachables-core` | Handlers for 7 of the 9 component types — the ones that manage state (form, button, tasklist, table, callout, approval-gate, webhook). Chart and thinking are display-only and rendered directly without state handlers. |
 | `@mobile-reality/mdma-renderer-react` | React rendering layer with components for all 9 MDMA types and hooks for state access. Provides `MdmaDocument` for full-document rendering and `useComponentState`/`useBinding` for fine-grained reactivity. |
-| `@mobile-reality/mdma-prompt-pack` | System prompts that teach LLMs how to author valid MDMA documents. Exports `buildSystemPrompt()` to combine the full spec reference with optional custom instructions for domain-specific generation. |
-| `@mobile-reality/mdma-validator` | Static analysis engine with 10 lint rules covering YAML correctness, schema conformance, ID uniqueness, binding resolution, and PII sensitivity. Powers programmatic validation in CI pipelines and custom tooling. |
+| `@mobile-reality/mdma-prompt-pack` | System prompts that teach LLMs how to author valid MDMA documents. Ships model-specialised variants for OpenAI, Anthropic, Google, and xAI — select one with `getAuthorPromptVariant(modelId)`. Exports `buildSystemPrompt()` to combine the variant with optional custom instructions for domain-specific generation. |
+| `@mobile-reality/mdma-validator` | Static analysis engine with 17 lint rules covering YAML correctness, schema conformance, ID uniqueness, binding syntax, action references, PII sensitivity, expected component verification, and flow ordering. Includes 6 auto-fix strategies and fuzzy type/ID suggestions. Powers programmatic validation in CI pipelines and custom tooling. |
 | `@mobile-reality/mdma-cli` | Interactive CLI tool for creating custom MDMA prompts. Opens a local web app where you visually select components, configure fields, set domain rules and trigger conditions, then an LLM generates a tailored `customPrompt` for use with `buildSystemPrompt()`. Also includes a `validate` command for static document analysis. |
+| `@mobile-reality/mdma-mcp` | MCP (Model Context Protocol) server that exposes MDMA spec, prompts, and tooling to AI assistants. Tools: `get-spec`, `get-prompt` (with optional `variantId` for model-optimised prompts), `list-prompt-variants`, `build-system-prompt`, `validate-prompt`, `list-packages`. Works with Claude Desktop, VS Code, Cursor, and any MCP-compatible client. |
 | `@mobile-reality/mdma-evals` | LLM evaluation suite built on promptfoo with 4 test suites: base generation quality (25 tests), custom prompt compliance (10 tests), multi-turn conversation handling (11 conversations, 25 turns), and prompt builder verification (25 tests). Validates that AI-generated MDMA documents are structurally correct and semantically appropriate. |
 
 ## Architecture
@@ -244,6 +367,7 @@ function App({ ast, store }) {
         └── @mobile-reality/mdma-attachables-core   Component handlers
               └── @mobile-reality/mdma-renderer-react   React components
 @mobile-reality/mdma-cli                   CLI prompt builder + validation
+@mobile-reality/mdma-mcp                   MCP server for AI assistants
 @mobile-reality/mdma-evals                 LLM evaluation suite (promptfoo)
 ```
 
@@ -284,6 +408,186 @@ const systemPrompt = buildSystemPrompt({
 });
 ```
 
+## Validator
+
+Static analysis engine for MDMA documents. Validates structure, catches common LLM mistakes, and auto-fixes what it can.
+
+```typescript
+import { validate } from '@mobile-reality/mdma-validator';
+
+const result = validate(markdown);
+// result.ok        — true if no unfixed errors
+// result.issues    — all issues found
+// result.output    — auto-fixed markdown
+// result.fixCount  — number of issues auto-fixed
+```
+
+### Rules
+
+Every rule can be individually disabled via the `exclude` option:
+
+```typescript
+const result = validate(markdown, {
+  exclude: ['thinking-block', 'placeholder-content'],
+});
+```
+
+| Rule | Severity | Auto-fix | Description |
+|------|----------|----------|-------------|
+| `yaml-correctness` | error | -- | YAML parses successfully. Detects and auto-splits multi-component blocks, strips `---` separators LLMs insert. |
+| `field-name-typos` | warning | -- | Common field name mistakes: `roles` -> `allowedRoles`, `onClick` -> `onAction`, `submit` -> `onSubmit`. |
+| `schema-conformance` | error | yes | Component type exists and data conforms to its Zod schema. Suggests closest type via fuzzy matching (e.g. `"frm"` -> `did you mean "form"?`) and lists all valid types. |
+| `duplicate-ids` | error | yes | All component IDs are unique. Auto-fix appends `-1`, `-2` suffixes. |
+| `id-format` | warning | yes | IDs follow kebab-case (`my-component-id`). Auto-fix converts camelCase, snake_case, PascalCase and updates all references. |
+| `binding-syntax` | error/warning | yes | `{{binding}}` expressions are well-formed. Catches empty `{{ }}`, extra whitespace `{{ path }}`, and single-brace `{path}`. |
+| `action-references` | warning | yes | `onSubmit`, `onAction`, `onComplete`, `onApprove`, `onDeny`, `trigger` reference existing component IDs. Suggests near-matches for typos. |
+| `sensitive-flags` | warning | yes | Form fields and table columns with PII-like names (email, phone, ssn, address, etc.) have `sensitive: true`. Supports custom PII patterns. |
+| `required-markers` | info | -- | Suggests `required: true` for fields named `name`, `email`, `title`, `summary`. |
+| `thinking-block` | warning/info | -- | If a thinking block is present, it should be the first component and only one should exist. |
+| `table-data-keys` | warning | -- | Data row keys match defined column keys. Flags extra keys and columns with no matching data. |
+| `select-options` | warning | -- | `type: select` fields have `options` defined as `[{label, value}]` objects. |
+| `chart-validation` | warning | -- | Chart CSV data has headers + data rows. `xAxis`/`yAxis` reference actual CSV column headers. |
+| `placeholder-content` | info | -- | Catches `TODO`, `TBD`, `FIXME`, `...`, `lorem ipsum` in content fields. |
+| `flow-ordering` | error/info | -- | Forward-only action references, no circular refs, one interactive component type per message. Detects regenerated components from prior conversation turns. |
+| `expected-components` | error | -- | Verifies that components present in the message match their expected types, form fields, and table columns. Components not in the message are silently skipped — useful for multi-turn flows where you pass all expected components upfront. |
+
+### Auto-fix Pipeline
+
+When `autoFix: true` (default), 6 fix strategies run in strict dependency order:
+
+1. **id-format** — normalize IDs to kebab-case, update all cross-references
+2. **duplicate-ids** — deduplicate after normalization
+3. **binding-syntax** — fix `{x}` -> `{{x}}`, strip whitespace
+4. **sensitive-flags** — add `sensitive: true` to PII fields
+5. **action-references** — remove invalid references
+6. **schema-conformance** — patch missing labels/headers/content, infer field types, wrap bare bindings, re-validate with Zod
+
+### Expected Components
+
+When you need to guarantee that the LLM generates specific critical components for the user (e.g. a form with required fields, a table with specific columns), pass their expected shapes to the validator. The rule only validates components that are actually present in the current message — components not found are silently skipped. This makes it safe to pass the full set of expected components across a multi-turn flow:
+
+```typescript
+// Define all expected components once (e.g. from a blueprint or flow definition)
+const expectedComponents = {
+  'contact-form': {
+    type: 'form',
+    fields: ['email', 'phone', 'full-name'],
+  },
+  'approval-gate': { type: 'approval-gate' },
+  'submit-btn': { type: 'button' },
+};
+
+// Pass the same set to every message — the rule checks only what's present
+const result = validate(message1, { expectedComponents });
+// Message 1 contains contact-form → validates type + fields
+// approval-gate and submit-btn not in this message → skipped
+
+const result2 = validate(message2, { expectedComponents });
+// Message 2 contains approval-gate → validates type
+// contact-form and submit-btn not in this message → skipped
+```
+
+For each component found in the message, the rule checks:
+- Is the type correct?
+- Are all expected form fields present? (lists available fields on mismatch)
+- Are all expected table columns present? (lists available columns on mismatch)
+
+### LLM Error Recovery
+
+The parser handles three common LLM mistakes automatically during block extraction:
+
+- **Colon-space in values** — `label: Step 1: Enter info` auto-quoted to `label: "Step 1: Enter info"`
+- **YAML `---` separators** — stripped before parsing
+- **Multiple components in one block** — split at each root-level `type:` line into separate blocks
+
+## MCP Server
+
+MCP (Model Context Protocol) server that lets AI assistants understand and work with MDMA.
+
+### Setup
+
+Add to your AI tool config (Claude Desktop, VS Code, Cursor, etc.):
+
+```json
+{
+  "mcpServers": {
+    "mdma": {
+      "command": "npx",
+      "args": ["@mobile-reality/mdma-mcp"]
+    }
+  }
+}
+```
+
+### Tools
+
+| Tool | Description |
+|------|-------------|
+| `get-spec` | Returns the full MDMA specification: component types, JSON schemas, binding syntax, and authoring rules |
+| `get-prompt` | Returns a named prompt (`mdma-author`, `mdma-reviewer`, or `mdma-fixer`). For `mdma-author`, accepts an optional `variantId` (e.g. `google/gemini-2.5-pro`) to return the model-optimised variant |
+| `list-prompt-variants` | Returns all available `MDMA_AUTHOR` prompt variants (id, label, description) — use the id with `get-prompt` to fetch the model-optimised prompt |
+| `build-system-prompt` | Generates a custom MDMA prompt from structured input (domain, components, fields, steps, business rules) |
+| `validate-prompt` | Validates a custom prompt against MDMA conventions — returns warnings, suggestions, and constraint reference |
+| `list-packages` | Returns all MDMA packages with purpose, install command, and usage example |
+| `list-docs` | Returns the catalog of MDMA documentation files (path, title, description) available for fetching from the public GitHub repo |
+| `get-doc` | Fetches the latest version of an MDMA documentation file from `raw.githubusercontent.com/MobileReality/mdma`. Supports optional `ref` (branch/tag/SHA, defaults to `main`) |
+
+### Example: Building a prompt with structured input
+
+An AI agent calls `build-system-prompt` with:
+
+```json
+{
+  "domain": "HR onboarding",
+  "components": ["form", "approval-gate", "webhook"],
+  "fields": [
+    { "name": "email", "type": "email", "sensitive": true, "required": true },
+    { "name": "department", "type": "select", "options": ["Engineering", "Marketing"] }
+  ],
+  "steps": [
+    { "label": "Registration", "description": "Employee fills in personal details" },
+    { "label": "Approval", "description": "Manager reviews and approves" }
+  ],
+  "businessRules": "All PII fields must be marked sensitive."
+}
+```
+
+The tool returns a structured custom prompt ready to use with `buildSystemPrompt({ customPrompt })`.
+
+### Testing locally
+
+```bash
+npx @modelcontextprotocol/inspector node packages/mcp/dist/bin/mdma-mcp.js
+```
+
+### MCP vs No-MCP: Agent Implementation Comparison
+
+We tested building the same MDMA chat app with two AI agents — one with the MCP server enabled, one without. Here's what happened:
+
+| Aspect | With MCP | Without MCP |
+|--------|----------|-------------|
+| **Package discovery** | Agent called `list-packages` — got all 9 packages with install commands and usage in one step | Agent had to read README, explore repo, and piece together which packages exist |
+| **Spec knowledge** | Agent called `get-spec` — received all 9 component types with JSON schemas, binding syntax, and authoring rules | Agent had to read source files across multiple packages to understand component types |
+| **Prompt setup** | Agent called `get-prompt("mdma-author")` — got the exact system prompt ready to use | Agent had to find `mdma-prompt-pack`, understand `buildSystemPrompt()`, and figure out how to use it |
+| **Time to working app** | Agent knew the right packages, APIs, and patterns from the start — fewer wrong turns | Agent spent significant time exploring, reading docs, and backtracking on wrong approaches |
+| **Code quality** | Focused implementation — agent used exactly the right APIs because MCP told it what exists | More verbose — agent implemented some things manually that packages already provided |
+
+**Key takeaway:** The MCP server eliminated the discovery phase entirely. Instead of the agent reading source code to understand MDMA, it called 3 tools (`list-packages` → `get-spec` → `get-prompt`) and had complete, structured knowledge of the ecosystem within seconds.
+
+
+## Skills
+
+Agent-authoring guidance packaged as a portable [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) (compatible with Claude Code, the Agent SDK, and any harness that consumes `SKILL.md`).
+
+| Skill | Path | Purpose |
+|-------|------|---------|
+| `mdma-integration` | [skills/mdma-integration/SKILL.md](skills/mdma-integration/SKILL.md) | Teaches agents how to integrate MDMA into an application — package selection, parse → store → render wiring, LLM streaming (with the `updateAst` reparse pattern), custom components, prompt authoring & maintenance, CI validation, and MCP exposure. |
+
+The skill is intentionally portable: every code sample is inline and every reference uses `@mobile-reality/mdma-*` package names, so it works when dropped into a project that only installs the published packages. Drop the folder into `.claude/skills/` (Claude Code), your Agent SDK skills directory, or any compatible location.
+
+Paired with the MCP server, an agent gets both *how to think about the integration* (skill) and *live access to spec, prompts, and docs* (MCP tools) — the skill tells it to call `buildSystemPrompt` / `validate` / `updateAst`, and the MCP tools give it the actual spec and docs to do so correctly.
+
+
 ## Evals
 
 LLM evaluation suite using [promptfoo](https://www.promptfoo.dev/) to verify MDMA generation quality.
@@ -321,13 +625,18 @@ pnpm eval:view
 ### v0.2 — Developer Experience
 - [x] More examples (14 real-world use cases)
 - [x] CLI tool for prompt creation (MDMA flows)
-- [ ] Improved error messages in parser and validator
-- [ ] File upload field type for forms
+- [x] Improved validator
+- [x] Added MCP
+- [x] Added Skills for Agentic usage
+- [x] Improved error messages in parser
+- [x] File upload field type for forms
 
 ### v0.3 — AI & Generation
-- [ ] Multi-model eval coverage (Claude, GPT-4o, Gemini, Llama)
-- [ ] Prompt tuning toolkit — test and compare custom prompts
-- [ ] Agent-friendly SDK — let AI agents fill forms and trigger actions programmatically
+- [x] Multi-model eval coverage (Claude, GPT, Gemini, Grok)
+- [x] Prompt tuning toolkit — test and compare custom prompts
+- [x] Agent-friendly SDK — let AI agent generate your MDMA
+- [x] Validator tests & Fixer evals
+- [ ] Integrations
 - [ ] Webhook execution engine (real HTTP calls in production environments)
 
 ### v1.0 — Production Ready
@@ -346,6 +655,15 @@ pnpm eval:view
 ## Tech Stack
 
 TypeScript monorepo — pnpm workspaces, Turborepo, Zod, React, Vitest, remark
+
+## Built by Mobile Reality
+
+MDMA is built and maintained by [Mobile Reality](https://themobilereality.com/services/ai-automation-agency) — an AI automation agency specializing in AI agent development, custom software, and enterprise automation. We use MDMA in production across fintech and proptech projects.
+
+**Read more:**
+- [LLM Interface: The Missing Layer Between Your AI Model and Your Users](https://themobilereality.com/blog/business/llm-interface)
+- [Structured LLM Output Without JSON Schemas](https://themobilereality.com/blog/business/structured-output-llm)
+- [Generative UI: How AI Creates Dynamic User Interfaces](https://themobilereality.com/blog/business/generative-ui-ai)
 
 ## License
 

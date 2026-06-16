@@ -2,6 +2,7 @@ import type { MdmaRoot, MdmaBlock, StoreAction, EventType } from '@mobile-realit
 import { createEventBus, type TypedEventBus } from './event-bus.js';
 import { createEventLog, type AppendOnlyEventLog } from './event-log.js';
 import { resolveValue } from './binding-resolver.js';
+import { serializeFiles } from './serialize-files.js';
 import { redactPayload, type RedactionContext } from '../redaction/redactor.js';
 import { PolicyEngine, createDefaultPolicy } from '../policy/policy-engine.js';
 import type { AttachableRegistry, ComponentState } from '../attachable/registry.js';
@@ -83,6 +84,10 @@ export function createDocumentStore(
           if (field.defaultValue !== undefined) {
             compState.values[field.name] = field.defaultValue;
             state.bindings[field.name] = field.defaultValue;
+            if (!state.bindings[comp.id] || typeof state.bindings[comp.id] !== 'object') {
+              state.bindings[comp.id] = {};
+            }
+            (state.bindings[comp.id] as Record<string, unknown>)[field.name] = field.defaultValue;
           }
         }
       }
@@ -109,7 +114,7 @@ export function createDocumentStore(
       INTEGRATION_CALLED: 'integration_called',
     };
 
-    const payload = { ...action } as Record<string, unknown>;
+    const payload = serializeFiles({ ...action }) as Record<string, unknown>;
     payload.type = undefined;
     payload.componentId = undefined;
 
@@ -134,9 +139,7 @@ export function createDocumentStore(
       payload: redacted,
       redacted: wasRedacted,
       actor:
-        'actor' in action
-          ? (action as { actor: { id: string; role?: string } }).actor
-          : undefined,
+        'actor' in action ? (action as { actor: { id: string; role?: string } }).actor : undefined,
     });
   }
 
@@ -171,7 +174,16 @@ export function createDocumentStore(
           if (comp) {
             comp.values = { ...comp.values, [action.field]: action.value };
             comp.touched = true;
+            // Store both flat (for backward compat) and nested (for {{componentId.field}} resolution)
             state.bindings[action.field] = action.value;
+            if (
+              !state.bindings[action.componentId] ||
+              typeof state.bindings[action.componentId] !== 'object'
+            ) {
+              state.bindings[action.componentId] = {};
+            }
+            (state.bindings[action.componentId] as Record<string, unknown>)[action.field] =
+              action.value;
           }
           break;
         }
@@ -190,7 +202,12 @@ export function createDocumentStore(
         case 'APPROVAL_DENIED': {
           const comp = state.components.get(action.componentId);
           if (comp) {
-            comp.values = { ...comp.values, status: 'denied', deniedBy: action.actor, deniedReason: action.reason };
+            comp.values = {
+              ...comp.values,
+              status: 'denied',
+              deniedBy: action.actor,
+              deniedReason: action.reason,
+            };
             state.bindings[`${action.componentId}.status`] = 'denied';
           }
           break;
@@ -279,6 +296,13 @@ export function createDocumentStore(
               // Only set binding if not already set by user interaction
               if (!(field.name in state.bindings)) {
                 state.bindings[field.name] = field.defaultValue;
+              }
+              if (!state.bindings[comp.id] || typeof state.bindings[comp.id] !== 'object') {
+                state.bindings[comp.id] = {};
+              }
+              const nested = state.bindings[comp.id] as Record<string, unknown>;
+              if (!(field.name in nested)) {
+                nested[field.name] = field.defaultValue;
               }
             }
           }

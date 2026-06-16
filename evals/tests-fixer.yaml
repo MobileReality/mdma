@@ -1,0 +1,604 @@
+# MDMA Fixer Prompt — Eval Test Cases
+#
+# Each test provides a brokenDocument containing intentionally broken MDMA
+# blocks. The fixer prompt + validator pipeline sends remaining unfixed
+# issues to the LLM. Assertions verify the output is a valid MDMA document.
+
+# ---------------------------------------------------------------------------
+# 1. Button missing required text
+# ---------------------------------------------------------------------------
+- description: Fixes button missing required text field
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: button
+      id: action-btn
+      variant: primary
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: button
+          id: action-btn
+          variant: primary
+        hasFields:
+          - text
+
+# ---------------------------------------------------------------------------
+# 2. Callout missing required content
+# ---------------------------------------------------------------------------
+- description: Fixes callout missing required content field
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: callout
+      id: status-notice
+      variant: info
+      title: System Status
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: callout
+          id: status-notice
+          variant: info
+          title: System Status
+        hasFields:
+          - content
+
+# ---------------------------------------------------------------------------
+# 3. Select field missing options
+# ---------------------------------------------------------------------------
+- description: Fixes select field missing required options array
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: contact-form
+      fields:
+        - name: contact-type
+          type: select
+          label: Contact Type
+          required: true
+        - name: message
+          type: textarea
+          label: Message
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/select-has-options.mjs
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: form
+          id: contact-form
+          fields:
+            - name: contact-type
+              type: select
+              label: Contact Type
+              required: true
+            - name: message
+              type: textarea
+              label: Message
+
+# ---------------------------------------------------------------------------
+# 4. Placeholder content in callout
+# ---------------------------------------------------------------------------
+- description: Fixes placeholder title and content in callout
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: callout
+      id: welcome-callout
+      variant: info
+      title: TODO
+      content: Lorem ipsum dolor sit amet
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/no-placeholder-content.mjs
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: callout
+          id: welcome-callout
+          variant: info
+        hasFields:
+          - title
+          - content
+
+# ---------------------------------------------------------------------------
+# 5. PII fields without sensitive flag
+# ---------------------------------------------------------------------------
+- description: Fixes email and phone fields missing sensitive flag
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: contact-details
+      fields:
+        - name: full-name
+          type: text
+          label: Full Name
+          required: true
+        - name: email
+          type: email
+          label: Email Address
+          required: true
+        - name: phone
+          type: text
+          label: Phone Number
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: form
+          id: contact-details
+          fields:
+            - name: full-name
+              type: text
+              label: Full Name
+              required: true
+            - name: email
+              type: email
+              label: Email Address
+              required: true
+              sensitive: true
+            - name: phone
+              type: text
+              label: Phone Number
+              sensitive: true
+
+# ---------------------------------------------------------------------------
+# 6. Button missing required text (with opaque onAction handler)
+# ---------------------------------------------------------------------------
+- description: Fixes button missing required text field (preserves opaque onAction label)
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: button
+      id: refresh-btn
+      variant: primary
+      onAction: refresh-stats
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: button
+          id: refresh-btn
+          onAction: refresh-stats
+        hasFields:
+          - text
+
+# ---------------------------------------------------------------------------
+# 8. Form missing onSubmit
+# ---------------------------------------------------------------------------
+- description: Fixes form missing required onSubmit field
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: profile-form
+      fields:
+        - name: email
+          type: email
+          label: Email
+          required: true
+          sensitive: true
+        - name: display-name
+          type: text
+          label: Display Name
+        - name: bio
+          type: textarea
+          label: Bio
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: form
+          id: profile-form
+        hasFields:
+          - onSubmit
+
+# ---------------------------------------------------------------------------
+# 9. Approval-gate field name typos
+# ---------------------------------------------------------------------------
+- description: Fixes field name typos on approval-gate (roles→allowedRoles, approvers→requiredApprovers)
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: approval-gate
+      id: leave-approval
+      title: Manager Approval
+      roles:
+        - manager
+        - hr
+      approvers: 2
+      onApprove: leave-confirmed
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: approval-gate
+          id: leave-approval
+          title: Manager Approval
+          requiredApprovers: 2
+          allowedRoles:
+            - manager
+            - hr
+          onApprove: leave-confirmed
+
+# ---------------------------------------------------------------------------
+# 10. Table data key mismatch
+# ---------------------------------------------------------------------------
+- description: Fixes table data key mismatch (data keys don't match column keys)
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: table
+      id: sales-table
+      columns:
+        - key: product
+          header: Product
+        - key: revenue
+          header: Revenue
+        - key: units
+          header: Units Sold
+      data:
+        - product_name: Widget A
+          total_revenue: 50000
+          quantity: 120
+        - product_name: Widget B
+          total_revenue: 32000
+          quantity: 85
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: icontains
+      value: "product:"
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: table
+          id: sales-table
+          columns:
+            - key: product
+              header: Product
+            - key: revenue
+              header: Revenue
+            - key: units
+              header: Units Sold
+          data:
+            - product: Widget A
+              revenue: 50000
+              units: 120
+            - product: Widget B
+              revenue: 32000
+              units: 85
+
+# ---------------------------------------------------------------------------
+# 10b. Chart axis mismatch
+# ---------------------------------------------------------------------------
+- description: Fixes chart axis mismatch (axes don't match data columns)
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: chart
+      id: sales-chart
+      variant: bar
+      data: |
+        Month,Revenue,Costs
+        Jan,10000,8000
+        Feb,12000,9000
+        Mar,15000,11000
+      xAxis: Date
+      yAxis:
+        - Profit
+        - Expenses
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: icontains
+      value: "xAxis: Month"
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: chart
+          id: sales-chart
+          variant: bar
+          xAxis: Month
+          yAxis:
+            - Revenue
+            - Costs
+
+# ---------------------------------------------------------------------------
+# 11. Missing sensitive flags on form fields
+# ---------------------------------------------------------------------------
+- description: Fixes missing PII sensitive flags on form fields
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: patient-form
+      fields:
+        - name: full-name
+          type: text
+          label: Full Name
+          required: true
+        - name: email
+          type: email
+          label: Email Address
+        - name: phone
+          type: text
+          label: Phone Number
+        - name: ssn
+          type: text
+          label: Social Security Number
+        - name: address
+          type: textarea
+          label: Home Address
+      onSubmit: registration-complete
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/has-sensitive.mjs
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: form
+          id: patient-form
+          fields:
+            - name: full-name
+              type: text
+              label: Full Name
+              required: true
+            - name: email
+              type: email
+              label: Email Address
+              sensitive: true
+            - name: phone
+              type: text
+              label: Phone Number
+              sensitive: true
+            - name: ssn
+              type: text
+              label: Social Security Number
+              sensitive: true
+            - name: address
+              type: textarea
+              label: Home Address
+              sensitive: true
+          onSubmit: registration-complete
+
+# ---------------------------------------------------------------------------
+# 11b. Missing sensitive flags on table columns
+# ---------------------------------------------------------------------------
+- description: Fixes missing PII sensitive flags on table columns
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: table
+      id: patient-records
+      columns:
+        - key: name
+          header: Patient Name
+        - key: email
+          header: Email
+        - key: phone
+          header: Phone
+        - key: dob
+          header: Date of Birth
+      data:
+        - name: Jane Doe
+          email: jane@example.com
+          phone: 555-0101
+          dob: 1990-01-15
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/has-sensitive.mjs
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: table
+          id: patient-records
+          columns:
+            - key: name
+              header: Patient Name
+              sensitive: true
+            - key: email
+              header: Email
+              sensitive: true
+            - key: phone
+              header: Phone
+              sensitive: true
+            - key: dob
+              header: Date of Birth
+              sensitive: true
+
+# ---------------------------------------------------------------------------
+# 12. Mixed issues — single form kitchen sink
+# ---------------------------------------------------------------------------
+- description: Fixes many issues on a single form (ID format, placeholder, PII, select)
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: employee_form
+      fields:
+        - name: full_name
+          type: text
+          label: TODO
+          required: true
+        - name: email
+          type: email
+        - name: department
+          type: select
+          label: Department
+        - name: start_date
+          type: date
+          label: Start Date
+      onSubmit: missing-handler
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/unique-kebab-ids.mjs
+    - type: javascript
+      value: file://assertions/no-placeholder-content.mjs
+    - type: javascript
+      value: file://assertions/fixer-contains-component.mjs
+      config:
+        expected: |
+          type: form
+          id: employee-form
+        hasFields:
+          - onSubmit
+
+# ---------------------------------------------------------------------------
+# 13. Placeholder content in form labels
+# ---------------------------------------------------------------------------
+- description: Fixes placeholder content in form field labels
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: form
+      id: project-form
+      fields:
+        - name: project-name
+          type: text
+          label: "TODO: add label"
+          required: true
+        - name: description
+          type: textarea
+          label: "..."
+        - name: team-size
+          type: number
+          label: FIXME
+      onSubmit: project-summary
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/no-placeholder-content.mjs
+
+# ---------------------------------------------------------------------------
+# 13b. Placeholder content in callout
+# ---------------------------------------------------------------------------
+- description: Fixes placeholder content in callout title and content
+  vars:
+    brokenDocument: |
+      ```mdma
+      type: callout
+      id: project-summary
+      variant: info
+      title: TBD
+      content: Lorem ipsum dolor sit amet
+      ```
+  assert:
+    - type: javascript
+      value: file://assertions/fixer-resolves-errors.mjs
+    - type: javascript
+      value: file://assertions/fixer-preserves-components.mjs
+      config:
+        min: 1
+    - type: javascript
+      value: file://assertions/no-placeholder-content.mjs

@@ -10,6 +10,40 @@ import { extractMdmaBlocksFromMarkdown } from './extract-blocks.js';
 import { getRulesExcluding } from './rules/index.js';
 import { FIX_REGISTRY, FIX_ORDER } from './fixes/index.js';
 import { reconstructMarkdown } from './reserialize.js';
+import { COMPONENT_TYPES } from '@mobile-reality/mdma-spec';
+
+const KNOWN_TYPES = new Set(COMPONENT_TYPES as readonly string[]);
+
+/**
+ * Detect YAML that looks like MDMA components but isn't inside ```mdma fences.
+ * Looks for `type: <known-component>` patterns outside of fenced code blocks.
+ */
+function detectUnfencedComponents(markdown: string): Array<{ type: string; line: number }> {
+  // Strip all fenced code blocks (any language) so we only scan prose
+  const stripped = markdown.replace(/```[\s\S]*?```/g, (match) =>
+    '\n'.repeat(match.split('\n').length - 1),
+  );
+
+  const results: Array<{ type: string; line: number }> = [];
+  const lines = stripped.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const typeMatch = lines[i].match(/^type:\s*(\S+)/);
+    if (!typeMatch || !KNOWN_TYPES.has(typeMatch[1])) continue;
+
+    // Look for a nearby `id:` line within ±3 lines to confirm it's an MDMA block
+    let hasId = false;
+    for (let j = Math.max(0, i - 3); j <= Math.min(lines.length - 1, i + 3); j++) {
+      if (/^id:\s*\S+/.test(lines[j])) {
+        hasId = true;
+        break;
+      }
+    }
+    if (!hasId) continue;
+
+    results.push({ type: typeMatch[1], line: i + 1 });
+  }
+  return results;
+}
 
 function buildIdMap(blocks: ParsedBlock[]): Map<string, number> {
   const map = new Map<string, number>();
@@ -23,11 +57,19 @@ function buildIdMap(blocks: ParsedBlock[]): Map<string, number> {
   return map;
 }
 
-export function validate(
-  markdown: string,
-  options: ValidatorOptions = {},
-): ValidationResult {
+export function validate(markdown: string, options: ValidatorOptions = {}): ValidationResult {
   const { exclude = [], autoFix = true } = options;
+
+  // 0. Detect MDMA-like YAML outside of fenced blocks
+  const unfenced = detectUnfencedComponents(markdown);
+  const preIssues = unfenced.map((u) => ({
+    ruleId: 'yaml-correctness' as ValidationRuleId,
+    severity: 'error' as const,
+    message: `Found "type: ${u.type}" at line ${u.line} outside of a \`\`\`mdma fenced block — wrap it in \`\`\`mdma ... \`\`\``,
+    componentId: null,
+    blockIndex: -1,
+    fixed: false,
+  }));
 
   // 1. Extract and parse all mdma blocks
   const blocks = extractMdmaBlocksFromMarkdown(markdown);
@@ -39,7 +81,7 @@ export function validate(
   const context: ValidationRuleContext = {
     blocks,
     idMap,
-    issues: [],
+    issues: [...preIssues],
     options,
   };
   const rules = getRulesExcluding(exclude);
@@ -76,15 +118,9 @@ export function validate(
 
   // 6. Build result
   const unfixedIssues = context.issues.filter((i) => !i.fixed);
-  const errors = unfixedIssues.filter(
-    (i) => i.severity === 'error',
-  ).length;
-  const warnings = unfixedIssues.filter(
-    (i) => i.severity === 'warning',
-  ).length;
-  const infos = unfixedIssues.filter(
-    (i) => i.severity === 'info',
-  ).length;
+  const errors = unfixedIssues.filter((i) => i.severity === 'error').length;
+  const warnings = unfixedIssues.filter((i) => i.severity === 'warning').length;
+  const infos = unfixedIssues.filter((i) => i.severity === 'info').length;
 
   return {
     ok: errors === 0,

@@ -5,12 +5,21 @@ export type ValidationRuleId =
   | 'duplicate-ids'
   | 'binding-syntax'
   | 'binding-resolution'
-  | 'action-references'
   | 'sensitive-flags'
   | 'required-markers'
   | 'id-format'
   | 'thinking-block'
-  | 'yaml-correctness';
+  | 'yaml-correctness'
+  | 'table-data-keys'
+  | 'select-options'
+  | 'chart-validation'
+  | 'placeholder-content'
+  | 'unreferenced-components'
+  | 'flow-ordering'
+  | 'field-name-typos'
+  | 'expected-components'
+  | 'form-submit-action'
+  | 'single-interactive-component';
 
 export interface ValidationIssue {
   /** Which rule flagged this */
@@ -89,6 +98,17 @@ export interface FixContext {
 
 export type FixFunction = (context: FixContext) => void;
 
+export interface ExpectedComponent {
+  /** Expected component type (e.g. 'form', 'button', 'table') */
+  type: string;
+  /** Expected form field names (for type: 'form') */
+  fields?: string[];
+  /** Expected table column keys (for type: 'table') */
+  columns?: string[];
+  /** Expected action reference fields (e.g. { onSubmit: 'submit-btn' }) */
+  actions?: Record<string, string>;
+}
+
 export interface ValidatorOptions {
   /** Rule IDs to skip. Default: none (all rules run). */
   exclude?: ValidationRuleId[];
@@ -96,6 +116,22 @@ export interface ValidatorOptions {
   autoFix?: boolean;
   /** Custom PII field name patterns to check (in addition to defaults). */
   customPiiPatterns?: RegExp[];
+  /** Custom component Zod schemas for types not in the built-in registry. */
+  customSchemas?: Record<string, unknown>;
+  /**
+   * Expected components that the LLM should have generated.
+   * Keyed by component ID. The rule verifies each expected component exists
+   * with the correct type, and optionally checks that forms have the expected
+   * fields and tables have the expected columns.
+   */
+  expectedComponents?: Record<string, ExpectedComponent>;
+  /**
+   * Component IDs from previous conversation messages.
+   * When set, the flow-ordering rule will flag any component in the current
+   * message that reuses an ID from a prior turn — indicating the LLM
+   * regenerated a previous step instead of advancing to the next one.
+   */
+  priorComponentIds?: string[];
 }
 
 export interface ValidationResult {

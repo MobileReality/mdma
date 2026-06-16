@@ -11,3 +11,13 @@ coverage/
 
 # Eval results (generated, may contain LLM output)
 evals/results*.json
+
+# Claude Code
+.claude/
+
+# mcp-publisher tokens
+.mcpregistry_github_token
+.mcpregistry_registry_token
+
+# MCPB bundle build artifacts
+*.mcpb
