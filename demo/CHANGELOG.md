@@ -1,5 +1,25 @@
 # @mobile-reality/mdma-demo
 
+## 0.0.12
+
+### Patch Changes
+
+- Updated dependencies [b03ad21]
+- Updated dependencies [d262328]
+- Updated dependencies [b03ad21]
+- Updated dependencies [d262328]
+  - @mobile-reality/mdma-runtime@0.3.0
+  - @mobile-reality/mdma-parser@0.2.4
+  - @mobile-reality/mdma-renderer-react@0.4.0
+  - @mobile-reality/mdma-validator@0.3.1
+
+## 0.0.11
+
+### Patch Changes
+
+- Updated dependencies [4a04d6f]
+  - @mobile-reality/mdma-prompt-pack@0.4.0
+
 ## 0.0.10
 
 ### Patch Changes
