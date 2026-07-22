@@ -14,6 +14,18 @@ export {
   type DataSources,
 } from './context/MdmaProvider.js';
 export {
+  MdmaThemeProvider,
+  useMdmaTheme,
+  resolveThemeProps,
+  themeToCssVars,
+  lightTheme,
+  darkTheme,
+  type MdmaTheme,
+  type MdmaThemeInput,
+  type MdmaThemeProviderProps,
+  type ResolvedThemeProps,
+} from './theme/MdmaThemeProvider.js';
+export {
   ElementOverridesProvider,
   useElementOverride,
   type ElementOverrides,
@@ -47,3 +59,12 @@ export { ApprovalGateRenderer } from './components/ApprovalGateRenderer.js';
 export { WebhookRenderer } from './components/WebhookRenderer.js';
 export { ChartRenderer } from './components/ChartRenderer.js';
 export { ThinkingRenderer } from './components/ThinkingRenderer.js';
+export { CustomRenderer } from './components/CustomRenderer.js';
+export {
+  CustomVariantProvider,
+  useCustomVariants,
+  type CustomVariantProps,
+  type CustomVariantRenderer,
+  type CustomVariants,
+  type CustomVariantProviderProps,
+} from './context/CustomVariantContext.js';

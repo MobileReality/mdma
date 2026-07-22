@@ -1,5 +1,68 @@
 # @mobile-reality/mdma-agui
 
+## 0.3.1
+
+### Patch Changes
+
+- 4e09c42: Bring the package README up to date with the bridge it ships. It still described the 0.2.x surface,
+  so 0.3.0 published with docs that were wrong in places: they claimed a user decision always resumes
+  via a fresh `addMessage` + `runAgent` turn (that is now only the fallback under the `'auto'`
+  `resumeMode`), and listed `createMdmaAgentBridge` as returning `{ documents, flush, dispose }` and
+  the hook as `{ documents, bridge }` — both omitting `activity`, `interrupts`, and `state`.
+
+  Also documents what 0.3.0 added but never explained: the `CUSTOM` delivery channel, shared state and
+  reactive hydration, the activity feed, and human-in-the-loop interrupts — plus the six missing
+  options (`initialState`, `onActivity`, `onState`, `onInterrupt`, `resumeMode`, `now`), the
+  `MDMA_CUSTOM_EVENT_NAME` / `createDefaultRegistry` exports, and the `INTEGRATION_CALLED` (webhook)
+  and tasklist-completion decisions. Fixes a sentence left truncated by a stale link removal.
+
+## 0.3.0
+
+### Minor Changes
+
+- 16fe1f2: Surface agentic activity — tool calls, run steps, and reasoning streams — as an ordered feed via the
+  `onActivity` option and `bridge.activity` (also returned from `useMdmaAgentStream`). Activity is
+  deliberately kept **out** of the MDMA document store, so agent chatter and rendered components stay
+  decoupled: render it as a timeline beside the documents, or ignore it entirely. Each `MdmaActivity`
+  carries a stable `id` (tool-call id / step handle / reasoning message id), a `kind`
+  (`'tool' | 'step' | 'reasoning'`), a `label`, a `status` (`'running' | 'done'`), and streamed
+  `detail` — accumulating tool args, the tool result, or the reasoning text.
+- 16fe1f2: Accept MDMA on a dedicated `CUSTOM` event channel alongside inline assistant text. A backend that
+  would rather not interleave documents into visible prose can emit
+  `{ type: 'CUSTOM', name: 'mdma', value }` (the name is exported as `MDMA_CUSTOM_EVENT_NAME`), where
+  `value` is either the markdown string or `{ messageId?, markdown }`. Both channels feed the same
+  parse/store/render pipeline — out-of-band text is parsed immediately rather than throttled, since it
+  arrives complete — and each message reports where it came from via `message.source`
+  (`'text' | 'custom'`). Keeping documents off the prose channel means no markup leaks into the chat,
+  which is what a tool-calling agent wants when the document lives in a tool argument.
+- 16fe1f2: Resume parked runs through AG-UI's native `interrupt` primitive. When a run finishes with an
+  `interrupt` outcome the bridge exposes the pending set as `bridge.interrupts` and fires
+  `onInterrupt`; answering the component an interrupt refers to now resolves **that** interrupt with
+  `runAgent({ resume })`, so the parked run continues with its state intact instead of starting a
+  fresh turn.
+
+  The new `resumeMode` option selects the strategy:
+
+  - `'auto'` (default) — resolve a matching interrupt if the run is parked on one, otherwise fall back
+    to a fresh user turn.
+  - `'interrupt'` — only ever resolve a matching interrupt; if none matches, do nothing.
+  - `'user-turn'` — always open a fresh user turn (`addMessage` + `runAgent`).
+
+  **Behavior change:** a user decision previously always opened a fresh user turn. Under the new
+  `'auto'` default it will resolve a matching interrupt when the run is parked on one. Pass
+  `resumeMode: 'user-turn'` to keep the previous behavior. Returning `false` from `onAction`, or
+  supplying `resume`, still overrides resumption entirely.
+
+- 16fe1f2: Track the agent's shared state (`STATE_SNAPSHOT` / `STATE_DELTA`, including JSON-patch deltas) as a
+  `componentId → values` map, exposed via the `onState` option and `bridge.state`, and use it to
+  hydrate MDMA stores. MDMA components are headless — a document describes intent and takes its values
+  from state — so this is what lets a form the agent renders come up **pre-filled** from what it
+  already knows.
+
+  Hydration is **reactive**: state arriving _after_ a component is already on screen is dispatched into
+  that live store too, so the agent can set a field the user is currently looking at without
+  re-rendering the component.
+
 ## 0.2.0
 
 ### Minor Changes

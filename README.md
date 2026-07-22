@@ -6,6 +6,8 @@
 <p align="center">Markdown Document with Mounted Applications</p>
 <p align="center">Interactive documents from Markdown. Built for next gen-apps</p>
 <p align="center">
+  <a href="https://mdma.software"><b>🌐 Website</b></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://mobilereality.github.io/mdma/"><b>🚀 Live Demo</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://mobilereality.github.io/mdma/#/docs"><b>📖 Docs</b></a>
@@ -91,6 +93,9 @@ Each cell shows the pass rate of the model-specialized MDMA_AUTHOR prompt varian
 | Variant | one-shot | one-shot with custom prompt | conversation | specific flow of conversation |
 | :--- | :---: | :---: | :---: | :---: |
 | **OpenAI** | | | | |
+| `gpt-5.6-sol` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5.6-terra` | ✅ | ✅ | ✅ | ✅ |
+| `gpt-5.6-luna` | ✅ | ✅ | ✅ | ✅ |
 | `gpt-5.5` | ✅ | ✅ | ✅ | ✅ |
 | `gpt-5.4` | ✅ | ✅ † | ✅ † | ✅ † |
 | `gpt-5.4-mini` | ✅ | ✅ | ✅ \* | ✅ \* |
@@ -104,11 +109,14 @@ Each cell shows the pass rate of the model-specialized MDMA_AUTHOR prompt varian
 | `gpt-4.1-mini` | ✅ | ✅ | ✅ \* | ✅ \* |
 | `gpt-4.1-nano` | ✅ | ✅ | ✅ \* | 🟡 \* |
 | **Anthropic** | | | | |
+| `claude-opus-4.8` | ✅ | ✅ | ✅ | ✅ |
 | `claude-opus-4.7` | ✅ | ✅ | ✅ | ✅ |
 | `claude-opus-4.6` | ✅ | ✅ | ✅ | ✅ |
 | `claude-sonnet-4.6` | ✅ | ✅ | ✅ | ✅ |
 | `claude-haiku-4.5` | ✅ | ✅ | ✅ \* | ✅ \* |
+| `claude-fable-5` | ✅ | ✅ | ✅ | ✅ |
 | **Google** | | | | |
+| `gemini-3.5-flash` | ✅ | ✅ | ✅ | ✅ |
 | `gemini-3.1-pro-preview` | ✅ | ✅ | ✅ | 🟡 ‡ |
 | `gemini-3.1-pro-preview-customtools` | ✅ | ✅ | ✅ | ✅ |
 | `gemini-3.1-flash-lite-preview` | ✅ | ✅ | ✅ \* | ✅ \* |
@@ -119,6 +127,7 @@ Each cell shows the pass rate of the model-specialized MDMA_AUTHOR prompt varian
 | **xAI** | | | | |
 | `grok-4.3` \[i] | 🟡 | 🔴 | 🔴 | 🔴 |
 | `grok-4.20` | ✅ | ✅ | ✅ | ✅ |
+| `grok-4.5` | ✅ | ✅ | ✅ | ✅ |
 | **Zhipu (z.ai)** | | | | |
 | `glm-4-plus` | TBD | TBD | TBD | TBD |
 | **Moonshot** | | | | |
@@ -144,14 +153,17 @@ Each cell shows the pass rate of the model-specialized MDMA_AUTHOR prompt varian
 
 ## MDMA_FIXER prompt matrix
 
-Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant on the single-block fixer eval (15 tests covering structural fixes, bindings, PII, forms, tables/charts, approvals). The fixer is what powers automatic repair of LLM output that fails `validate()` — every supported model lands at ✅ via model-tailored inline guards (no-leading-separator, preserve-input-structure, table-key-direction, replace-all-placeholders, fix-all-listed-errors, etc.).
+Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant on the single-block fixer eval (16 tests covering structural fixes, bindings, PII, forms, tables/charts, approvals, and custom-component extraction). The fixer is what powers automatic repair of LLM output that fails `validate()` — every supported model lands at ✅ via model-tailored inline guards (no-leading-separator, preserve-input-structure, table-key-direction, replace-all-placeholders, fix-all-listed-errors, etc.).
 
-✅ 100% on the single-block fixer eval (15/15).
+✅ 100% on the single-block fixer eval (16/16).
 
 
-| Variant | single-block fixer | notes |
+| Variant | single-block fixer | notes for testing |
 | :--- | :---: | :--- |
 | **OpenAI** | | |
+| `gpt-5.6-sol` | ✅ | |
+| `gpt-5.6-terra` | ✅ | |
+| `gpt-5.6-luna` | ✅ | |
 | `gpt-5.5` | ✅ | |
 | `gpt-5.4` | ✅ | |
 | `gpt-5.4-mini` | ✅ | |
@@ -165,11 +177,14 @@ Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant
 | `gpt-4.1-mini` | ✅ | |
 | `gpt-4.1-nano` | ✅ | |
 | **Anthropic** | | |
+| `claude-opus-4.8` | ✅ | |
 | `claude-opus-4.7` | ✅ | |
 | `claude-opus-4.6` | ✅ | |
 | `claude-sonnet` | ✅ | catch-all variant — matches `claude-sonnet-4-5`, `claude-sonnet-4-6`, etc. |
 | `claude-haiku` | ✅ | |
+| `claude-fable-5` | ✅ ‡ | requires `reasoning.exclude: true` (wired in `evals/promptfooconfig.fixer.js`) |
 | **Google** | | |
+| `gemini-3.5-flash` | ✅ ‡ | requires `reasoning.exclude: true`; adds an inline no-leading-separator guard |
 | `gemini-3.1-pro-preview` | ✅ ‡ | requires OpenRouter `reasoning.exclude: true` (already wired in `evals/promptfooconfig.fixer.js`) |
 | `gemini-3.1-pro-preview-customtools` | ✅ ‡ | same `reasoning.exclude` requirement |
 | `gemini-3.1-flash-lite-preview` | ✅ | |
@@ -180,13 +195,15 @@ Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant
 | **xAI** | | |
 | `grok-4.3` | ✅ ‡ | minimal prompt + `reasoning.exclude: true` — extra framing regresses Grok 4.3 |
 | `grok-4.20` | ✅ | |
+| `grok-4.5` | ✅ ‡ | requires `reasoning.exclude: true` (hidden-reasoning model) |
 
 ‡ Reasoning-token leak suppression — for reasoning-flavoured Gemini Pro variants and Grok 4.3, the fixer would otherwise see visible "Thinking: **Topic**" prose prepended to every response. The eval config sets `passthrough.reasoning.exclude: true` (and the demo's `usePreviewValidation` does the same per-provider) to strip reasoning tokens from the response body at the API layer rather than at the prompt layer.
 
 
+
 ## Components
 
-9 built-in component types, all rendered out of the box by `@mobile-reality/mdma-renderer-react`:
+10 built-in component types, all rendered out of the box by `@mobile-reality/mdma-renderer-react`:
 
 | Component | Type key | Description |
 |-----------|----------|-------------|
@@ -199,6 +216,7 @@ Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant
 | **Approval Gate** | `approval-gate` | Approve/deny workflow gates with pending, approved, and denied states. |
 | **Webhook** | `webhook` | Webhook triggers with idle, executing, success, and error status indicators. |
 | **Thinking** | `thinking` | Collapsible thinking/reasoning blocks that show the AI's chain of thought. |
+| **Custom** | `custom` | Host-extensible escape hatch — a stable envelope (`name` + open `props` + `actions`) that dispatches to a host-registered variant renderer. Register a variant's schema/behavior with `registerCustomComponent` and its renderer via `customizations.customVariants`. Use only when no built-in type fits. |
 
 Additionally, standard **Markdown** content (headings, paragraphs, lists, code blocks, images, links, tables, etc.) is rendered inline between components.
 
@@ -253,12 +271,13 @@ All packages are published under the [`@mobile-reality`](https://www.npmjs.com/o
 ```typescript
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
 import { remarkMdma } from '@mobile-reality/mdma-parser';
 import { createDocumentStore } from '@mobile-reality/mdma-runtime';
 import type { MdmaRoot } from '@mobile-reality/mdma-spec';
 
 // 1. Parse markdown into AST
-const processor = unified().use(remarkParse).use(remarkMdma);
+const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMdma);
 const tree = processor.parse(markdown);
 const ast = (await processor.run(tree)) as MdmaRoot;
 
@@ -356,15 +375,27 @@ function App({ ast, store }) {
 
 > **Note:** The `styles.css` import provides default styling for all MDMA components (forms, tables, callouts, animations, etc.). It's optional — you can write your own styles targeting the `.mdma-*` CSS classes instead.
 
+### Theming
+
+Both renderers accept a `theme` prop on `MdmaDocument`, so theming is entirely opt-in — omit it and you get the default light look. Pass a built-in palette, follow the OS preference, or hand over a full custom token object:
+
+```tsx
+<MdmaDocument ast={ast} store={store} theme="dark" />   // built-in dark palette
+<MdmaDocument ast={ast} store={store} theme="auto" />   // follows OS light/dark
+<MdmaDocument ast={ast} store={store} theme={myTheme} /> // custom MdmaTheme tokens
+```
+
+The web (`renderer-react`) and native (`renderer-react-native`) renderers share the same `MdmaTheme` token shape, so a theme object is portable between them. On the web, tokens are applied as `--mdma-*` CSS variables (still fully overridable in your own CSS); on native, renderers read them via `useMdmaTheme()`. See the [Theming guide](docs/guides/theming.md) for the full token reference.
+
 ## Packages
 
 | Package | Description |
 |---------|-------------|
-| `@mobile-reality/mdma-spec` | The foundation of the MDMA ecosystem — Zod schemas, TypeScript types, and AST definitions for all 9 component types. Every other package depends on spec for validation and type safety. |
+| `@mobile-reality/mdma-spec` | The foundation of the MDMA ecosystem — Zod schemas, TypeScript types, and AST definitions for all 10 component types. Every other package depends on spec for validation and type safety. |
 | `@mobile-reality/mdma-parser` | A remark plugin that transforms standard Markdown into an MDMA-extended AST. Extracts `mdma` code blocks, validates YAML against component schemas, and builds a binding dependency graph. |
 | `@mobile-reality/mdma-runtime` | Headless state management engine for MDMA documents — like a mini state specialized for interactive documents. Manages reactive bindings, dispatches actions, enforces environment policies, and writes every event to a tamper-evident audit log with automatic PII redaction. |
-| `@mobile-reality/mdma-attachables-core` | Handlers for 7 of the 9 component types — the ones that manage state (form, button, tasklist, table, callout, approval-gate, webhook). Chart and thinking are display-only and rendered directly without state handlers. |
-| `@mobile-reality/mdma-renderer-react` | React rendering layer with components for all 9 MDMA types and hooks for state access. Provides `MdmaDocument` for full-document rendering and `useComponentState`/`useBinding` for fine-grained reactivity. |
+| `@mobile-reality/mdma-attachables-core` | Handlers for 7 of the 10 component types — the ones that manage state (form, button, tasklist, table, callout, approval-gate, webhook). Chart and thinking are display-only and rendered directly without state handlers. |
+| `@mobile-reality/mdma-renderer-react` | React rendering layer with components for all 10 MDMA types and hooks for state access. Provides `MdmaDocument` for full-document rendering and `useComponentState`/`useBinding` for fine-grained reactivity. |
 | `@mobile-reality/mdma-prompt-pack` | System prompts that teach LLMs how to author valid MDMA documents. Ships model-specialised variants for OpenAI, Anthropic, Google, and xAI — select one with `getAuthorPromptVariant(modelId)`. Exports `buildSystemPrompt()` to combine the variant with optional custom instructions for domain-specific generation. |
 | `@mobile-reality/mdma-validator` | Static analysis engine with 17 lint rules covering YAML correctness, schema conformance, ID uniqueness, binding syntax, action references, PII sensitivity, expected component verification, and flow ordering. Includes 6 auto-fix strategies and fuzzy type/ID suggestions. Powers programmatic validation in CI pipelines and custom tooling. |
 | `@mobile-reality/mdma-cli` | Interactive CLI tool for creating custom MDMA prompts. Opens a local web app where you visually select components, configure fields, set domain rules and trigger conditions, then an LLM generates a tailored `customPrompt` for use with `buildSystemPrompt()`. Also includes a `validate` command for static document analysis. |
@@ -407,7 +438,7 @@ npx @mobile-reality/mdma-cli validate "docs/**/*.md" --json # JSON output
 ```
 
 The prompt builder walks you through:
-1. **Pick components** — select from the 9 MDMA types (form, table, approval-gate, etc.)
+1. **Pick components** — select from the 10 MDMA types (form, table, approval-gate, etc.)
 2. **Configure** — define fields, options, roles, sensitive flags, and business rules
 3. **Set triggers** — specify when the AI should generate MDMA components (keywords, contextual conditions)
 4. **Generate** — an LLM creates a tailored `customPrompt` based on your configuration
@@ -581,7 +612,7 @@ We tested building the same MDMA chat app with two AI agents — one with the MC
 | Aspect | With MCP | Without MCP |
 |--------|----------|-------------|
 | **Package discovery** | Agent called `list-packages` — got all 9 packages with install commands and usage in one step | Agent had to read README, explore repo, and piece together which packages exist |
-| **Spec knowledge** | Agent called `get-spec` — received all 9 component types with JSON schemas, binding syntax, and authoring rules | Agent had to read source files across multiple packages to understand component types |
+| **Spec knowledge** | Agent called `get-spec` — received all 10 component types with JSON schemas, binding syntax, and authoring rules | Agent had to read source files across multiple packages to understand component types |
 | **Prompt setup** | Agent called `get-prompt("mdma-author")` — got the exact system prompt ready to use | Agent had to find `mdma-prompt-pack`, understand `buildSystemPrompt()`, and figure out how to use it |
 | **Time to working app** | Agent knew the right packages, APIs, and patterns from the start — fewer wrong turns | Agent spent significant time exploring, reading docs, and backtracking on wrong approaches |
 | **Code quality** | Focused implementation — agent used exactly the right APIs because MCP told it what exists | More verbose — agent implemented some things manually that packages already provided |
@@ -675,9 +706,9 @@ TypeScript monorepo — pnpm workspaces, Turborepo, Zod, React, Vitest, remark
 MDMA is built and maintained by [Mobile Reality](https://themobilereality.com/services/ai-automation-agency) — an AI automation agency specializing in AI agent development, custom software, and enterprise automation. We use MDMA in production across fintech and proptech projects.
 
 **Read more:**
-- [LLM Interface: The Missing Layer Between Your AI Model and Your Users](https://themobilereality.com/blog/business/llm-interface)
-- [Structured LLM Output Without JSON Schemas](https://themobilereality.com/blog/business/structured-output-llm)
-- [Generative UI: How AI Creates Dynamic User Interfaces](https://themobilereality.com/blog/business/generative-ui-ai)
+- [LLM Interface: The Missing Layer Between Your AI Model and Your Users](https://themobilereality.com/blog/ai/llm-interface)
+- [Structured LLM Output Without JSON Schemas](https://themobilereality.com/blog/ai/structured-output-llm)
+- [Generative UI: How AI Creates Dynamic User Interfaces](https://themobilereality.com/blog/ai/generative-ui-ai)
 
 ## License
 
