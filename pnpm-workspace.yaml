@@ -4,4 +4,6 @@ packages:
   - "demo"
   - "demo-native"
   - "examples/integrations/*"
+  - "examples/renderers/*"
   - "evals"
+  - "benchmarks/genui-formats"
