@@ -6,10 +6,10 @@ MCP (Model Context Protocol) server for MDMA. Exposes the MDMA spec, authoring p
 
 | Tool | Purpose |
 |------|---------|
-| `get-spec` | Returns the full MDMA specification (component types, JSON schemas, binding syntax, authoring rules). |
-| `get-prompt` | Returns a named MDMA prompt (`mdma-author`, `mdma-reviewer`, `mdma-fixer`). For `mdma-author`, accepts an optional `variantId` (e.g. `google/gemini-2.5-pro`) to return the model-optimised variant — use `list-prompt-variants` to see all available ids. |
+| `get-spec` | Returns the full MDMA specification (component types, JSON schemas, binding syntax, external data sources with `{ source, params }` refs and the `rows` / `series` / `options` kinds, authoring rules). |
+| `get-prompt` | Returns a named MDMA prompt (`mdma-author`, `mdma-reviewer`, `mdma-fixer`). For `mdma-author`, accepts an optional `variantId` (e.g. `anthropic/sonnet-5.5`, `openai/gpt-6-sol`) to return the model-optimised variant — use `list-prompt-variants` to see all available ids. |
 | `list-prompt-variants` | Returns all available `MDMA_AUTHOR` prompt variants (id, label, description) without the prompt content. Use the id with `get-prompt` to fetch the model-optimised prompt. |
-| `build-system-prompt` | Generates a custom MDMA prompt from structured input (domain, components, fields, steps, business rules). |
+| `build-system-prompt` | Generates a custom MDMA prompt from structured input (domain, components, fields, steps, business rules). Pass `dataSources` (an external data-source catalog of `rows` / `series` / `options` entries) to get the full system prompt with the catalog and the rule to reference data via `{ source, params }`. |
 | `validate-prompt` | Validates a custom prompt against MDMA conventions. |
 | `list-packages` | Returns all MDMA npm packages with purpose, install command, usage example, and category. |
 | `list-docs` | Returns the catalog of MDMA documentation files available for fetching from the public GitHub repo. |
@@ -36,7 +36,7 @@ Places where MDMA's MCP server is published or should be published. Each venue h
 | **Glama** | [`MobileReality/mdma`](https://glama.ai/mcp/servers/MobileReality/mdma) | Quality + Security scores auto-evaluated periodically. Docker build config lives in the Glama admin page — re-deploy + re-release when bumping. |
 | **awesome-mcp-servers** | `punkpeye/awesome-mcp-servers` | Entry sits under **Developer Tools** alphabetically. |
 | **Smithery Skills** | `mobilereality/mdma` | Skills surface — not the MCP surface (Smithery's MCP flow is HTTP-only, unusable for stdio). |
-| **MCP.so** | [`mcp.so/server/mdma`](https://mcp.so/server/mdma) | Self-serve listing. Manual edit of Title / Description / Tags / Content on the Edit Server page. No versioned republish needed — just refresh the description if the tool set changes. |
+| **MCP.so** | [`mcp.so/server/mdma`](https://mcp.so/server/mdma) | Submitted by Mateusz Sadowski (shown as "Submitted by" on the public page), so Title / Description / Tags / Content are edited from that account. Without access, ask Mateusz Sadowski to edit it, or use the "Claim" button next to the server name (sign in first; the verification MCP.so requires is not documented here). The page lists the tools and the `npx @mobile-reality/mdma-mcp` command but no version, so a new release needs no change there unless the tool set or description changes. |
 | **MCPB Desktop Extensions** | Anthropic intake form | Partner queue at Anthropic. Bundle built locally; not shipped in this repo. |
 
 ## Release checklist — when bumping the version
@@ -51,6 +51,7 @@ Use this checklist every time you publish a new version (`0.2.4 → 0.2.5`, etc.
 - [ ] Update top-level `version` **and** `packages[0].version` in [manifest.json](manifest.json).
 - [ ] Add a changeset: `pnpm changeset` at repo root.
 - [ ] Run `pnpm build && pnpm test && pnpm typecheck` in this package.
+- [ ] Run `pnpm smoke:pack` in this package — it packs, installs the tarball into a clean directory and checks `tools/list` and `get-spec` over stdio; it must print `PASS` before you publish.
 
 ### 2. Publish to npm
 
@@ -61,6 +62,7 @@ Use this checklist every time you publish a new version (`0.2.4 → 0.2.5`, etc.
 
 - [ ] Ensure `mcp-publisher` is authenticated: `mcp-publisher login github` (re-auth if tokens expired).
 - [ ] `mcp-publisher publish` from this directory.
+  - Alternative: run the "Publish to MCP Registry" workflow from the Actions tab on `main` after the npm publish. Interactive `mcp-publisher login github` fails when the organization restricts OAuth apps; the workflow uses GitHub OIDC instead.
 - [ ] Verify: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.MobileReality/mdma"` shows the new version.
 
 > **Do not commit** `.mcpregistry_github_token` / `.mcpregistry_registry_token` — they are in [.gitignore](../../.gitignore). GitHub's push protection will block the push anyway; this is a belt-and-braces reminder.
@@ -87,7 +89,7 @@ Output: `<name>-<version>.mcpb`. Test-install in Claude Desktop, then attach as 
 
 - [ ] Update the MCP tools table in the root [README.md](../../README.md) if tools were added / renamed / removed.
 - [ ] Update this package's own tools table (above) the same way.
-- [ ] If tools changed: refresh the manual listing on [MCP.so](https://mcp.so/server/mdma) (Edit Server → Description / Content).
+- [ ] If tools changed: update the [MCP.so](https://mcp.so/server/mdma) listing, which is owned by another account (see the MCP.so row in Distribution venues).
 - [ ] If a breaking change: note in the changeset; update consumers of `createMdmaMcpServer()` if any.
 
 ## Troubleshooting
