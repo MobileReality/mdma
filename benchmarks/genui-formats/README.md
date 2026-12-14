@@ -75,7 +75,7 @@ src/
   inspect.ts          print validation issues for stored generations
 vendor/               pinned upstream artifacts + PINS.txt (commit SHAs)
 results/              ledger, raw generations, results.json, REPORT.md
-results/models/       single-model reports outside the main comparison (e.g. PLLuM)
+results/models/       single-model reports outside the main comparison (PLLuM, Bielik)
 ```
 
 ## A2UI arm setup (one-off)
