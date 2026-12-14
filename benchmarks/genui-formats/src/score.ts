@@ -29,13 +29,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADAPTER_BY_ID, type FailureKind, type FormatAdapter } from './adapters/index.js';
-import { MODELS } from './models.js';
+import { ALL_MODELS as MODELS } from './models.js';
 import { SCENARIOS } from './scenarios.js';
 import type { GenerationRecord } from './run.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const LEDGER = join(ROOT, 'results', 'generations.jsonl');
-const OUT = join(ROOT, 'results', 'results.json');
+const RESULTS_DIR = join(ROOT, process.env.BENCH_RESULTS_DIR ?? 'results');
+const LEDGER = join(RESULTS_DIR, 'generations.jsonl');
+const OUT = join(RESULTS_DIR, 'results.json');
 
 export interface CellResult {
   model: string;

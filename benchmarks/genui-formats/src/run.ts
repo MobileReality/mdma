@@ -18,11 +18,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
 import { ADAPTERS, ADAPTER_BY_ID, type FormatAdapter } from './adapters/index.js';
-import { MODELS, type ModelSpec, type Rung } from './models.js';
+import { ALL_MODELS, MODELS, type ModelSpec, type Rung } from './models.js';
 import { SCENARIOS, type Scenario } from './scenarios.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RESULTS = join(ROOT, 'results');
+/** BENCH_RESULTS_DIR keeps trial runs out of the published results. */
+const RESULTS = join(ROOT, process.env.BENCH_RESULTS_DIR ?? 'results');
 const RAW = join(RESULTS, 'raw');
 const LEDGER = join(RESULTS, 'generations.jsonl');
 
@@ -75,7 +76,8 @@ function parseArgs(argv: string[]): Args {
 }
 
 function selectModels(args: Args): ModelSpec[] {
-  let models = MODELS;
+  // Opt-in models are reachable only by naming them.
+  let models = args.models.length ? ALL_MODELS : MODELS;
   if (args.rungs.length) models = models.filter((m) => args.rungs.includes(m.rung));
   if (args.models.length) models = models.filter((m) => args.models.includes(m.id));
   return models;
@@ -231,6 +233,7 @@ async function main(): Promise<void> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey)
     throw new Error('OPENROUTER_API_KEY is not set (put it in benchmarks/genui-formats/.env)');
+  const concurrency = Math.min(CONCURRENCY, ...models.map((m) => m.maxConcurrency ?? CONCURRENCY));
 
   mkdirSync(RAW, { recursive: true });
   const done = loadDone();
@@ -296,9 +299,9 @@ async function main(): Promise<void> {
   }
 
   if (skipped) console.log(`skipping ${skipped} already-done generation(s)\n`);
-  console.log(`running ${tasks.length} generation(s) at concurrency ${CONCURRENCY}\n`);
+  console.log(`running ${tasks.length} generation(s) at concurrency ${concurrency}\n`);
 
-  await pool(tasks, CONCURRENCY);
+  await pool(tasks, concurrency);
 
   console.log(`\ndone — ${completed} generated, ${failed} errored, ${skipped} skipped`);
   console.log(`ledger: ${LEDGER}\n`);
