@@ -20,6 +20,11 @@ export interface ModelSpec {
   rung: Rung;
   vendor: 'anthropic' | 'openai' | 'google';
   /**
+   * Ceiling on parallel requests for this model, for endpoints with tight
+   * rate limits.
+   */
+  maxConcurrency?: number;
+  /**
    * Provider id in the form `evals/select-prompt.mjs` expects, so MDMA's
    * per-model author variant resolves exactly as it does in the existing evals.
    */
@@ -118,6 +123,15 @@ export const MODELS: ModelSpec[] = [
     promptSelector: 'openrouter:google/gemma-4-26b-a4b-it',
   },
 ];
+
+/**
+ * Models outside the published ladder, run only when named with `--models`.
+ * They stay out of MODELS so `--rungs` runs and the published report are
+ * unchanged by their presence.
+ */
+export const OPT_IN_MODELS: ModelSpec[] = [];
+
+export const ALL_MODELS: ModelSpec[] = [...MODELS, ...OPT_IN_MODELS];
 
 export const RUNGS: Rung[] = ['flagship', 'mid', 'small'];
 
