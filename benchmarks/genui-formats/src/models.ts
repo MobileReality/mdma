@@ -18,7 +18,17 @@ export interface ModelSpec {
   /** Short label for report tables. */
   label: string;
   rung: Rung;
-  vendor: 'anthropic' | 'openai' | 'google';
+  vendor: 'anthropic' | 'openai' | 'google' | 'speakleash';
+  /**
+   * An OpenAI-compatible endpoint used instead of OpenRouter, for models
+   * OpenRouter does not carry. The key is read from the named env variable.
+   */
+  endpoint?: { baseUrl: string; apiKeyEnv: string };
+  /**
+   * Ceiling on parallel requests for this model, for endpoints with tight
+   * rate limits.
+   */
+  maxConcurrency?: number;
   /**
    * Provider id in the form `evals/select-prompt.mjs` expects, so MDMA's
    * per-model author variant resolves exactly as it does in the existing evals.
@@ -118,6 +128,31 @@ export const MODELS: ModelSpec[] = [
     promptSelector: 'openrouter:google/gemma-4-26b-a4b-it',
   },
 ];
+
+/**
+ * Models outside the published ladder, run only when named with `--models`.
+ * They stay out of MODELS so `--rungs` runs and the published report are
+ * unchanged by their presence.
+ */
+const PLGRID_LLMLAB = { baseUrl: 'https://llmlab.plgrid.pl/api/v1', apiKeyEnv: 'BIELIK_API_KEY' };
+
+/**
+ * Bielik is not on OpenRouter; the SpeakLeash team gave us access through
+ * PLGrid's LLM Lab. MDMA runs the `speakleash/bielik` author variant.
+ */
+const bielik = (version: string): ModelSpec => ({
+  id: `speakleash/Bielik-11B-v${version}-Instruct`,
+  label: `Bielik-11B-v${version}`,
+  rung: 'small',
+  vendor: 'speakleash',
+  endpoint: PLGRID_LLMLAB,
+  promptSelector: `openrouter:speakleash/Bielik-11B-v${version}-Instruct`,
+  maxConcurrency: 3,
+});
+
+export const OPT_IN_MODELS: ModelSpec[] = [bielik('3.0'), bielik('3.1'), bielik('3.2')];
+
+export const ALL_MODELS: ModelSpec[] = [...MODELS, ...OPT_IN_MODELS];
 
 export const RUNGS: Rung[] = ['flagship', 'mid', 'small'];
 

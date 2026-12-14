@@ -51,6 +51,10 @@ function parseProvider(provider) {
     let rest = provider.slice('openai:'.length);
     if (rest.startsWith('chat:')) rest = rest.slice('chat:'.length);
     else if (rest.startsWith('completion:')) rest = rest.slice('completion:'.length);
+    // OpenAI-compatible endpoints serving Hugging Face ids
+    // (`openai:chat:speakleash/Bielik-11B-v3.0-Instruct`) take the vendor segment as family.
+    const slash = rest.indexOf('/');
+    if (slash !== -1) return { family: rest.slice(0, slash), model: rest.slice(slash + 1) };
     return { family: 'openai', model: rest };
   }
   return null;
