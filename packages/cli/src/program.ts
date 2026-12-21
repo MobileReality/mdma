@@ -1,7 +1,10 @@
+import { createRequire } from 'node:module';
 import { Command } from 'commander';
 import { createCommand } from './commands/create.js';
 import { promptCommand } from './commands/prompt.js';
 import { validateCommand } from './commands/validate.js';
+
+const { version } = createRequire(import.meta.url)('../package.json');
 
 export const DATA_SOURCES_FILE_FORMAT =
   'JSON array of data-source definitions (name, kind: rows | series | options, columns, params), without data';
@@ -24,7 +27,7 @@ export function createProgram(): Command {
 
   program
     .name('mdma')
-    .version('0.1.0')
+    .version(version)
     .description('MDMA CLI — prompt builder and document validator');
 
   program
