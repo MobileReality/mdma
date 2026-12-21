@@ -1,7 +1,12 @@
 import type { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
+import packageJson from '../../package.json';
 import { parseDataSources } from '../../src/commands/load-data-sources.js';
 import { createProgram } from '../../src/program.js';
+
+it('reports the installed CLI package version', () => {
+  expect(createProgram().version()).toBe(packageJson.version);
+});
 
 function subcommand(name: string): Command {
   const command = createProgram().commands.find((candidate) => candidate.name() === name);
