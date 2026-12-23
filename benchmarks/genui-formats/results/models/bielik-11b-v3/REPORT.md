@@ -1,6 +1,6 @@
 # Bielik 11B v3.x: single-model report
 
-_Run 2026-12-14 · Bielik-11B v3.0, v3.1, v3.2 · all six formats · 1,890 generations_
+_Runs 2026-12-14 and 2026-12-23 · Bielik-11B v3.0, v3.1, v3.2 · all six formats · 2,160 generations_
 
 Bielik is the Polish open-weights LLM family from [SpeakLeash](https://speakleash.org)
 ([speakleash on Hugging Face](https://huggingface.co/speakleash)). The SpeakLeash team gave us
@@ -21,9 +21,9 @@ This is **not** part of the main comparison, for two reasons:
 
 | Model | Renderable, default | Renderable, variant | "Every time", default | "Every time", variant |
 | --- | --- | --- | --- | --- |
-| Bielik-11B-v3.0 | 56.8% | **85.6%** | 33.3% | **55.6%** |
-| Bielik-11B-v3.1 | 53.3% | **72.2%** | 44.4% | **44.4%** |
-| Bielik-11B-v3.2 | 54.4% | **80.9%** | 22.2% | **44.4%** |
+| Bielik-11B-v3.0 | 56.8% | **78.7%** | 33.3% | **50.0%** |
+| Bielik-11B-v3.1 | 53.3% | **74.4%** | 44.4% | **38.9%** |
+| Bielik-11B-v3.2 | 54.4% | **77.8%** | 22.2% | **55.6%** |
 | Gemma-4-26B-A4B (main report, reference) | | 98.9% | | 94.4% |
 
 Definitions as in the main report: **renderable** is the share of generations that parse and
@@ -33,27 +33,37 @@ prompt. "Variant" is `speakleash/bielik` in `@mobile-reality/mdma-prompt-pack`, 
 automatically by the same model-id selector that gives Gemma its own variant in the main
 report.
 
-v3.0 gains the most and is the best of the three for MDMA. v3.1 gains less: its renderable
-rate improves but its "every time" rate does not move.
+The variant raises the renderable rate by 20 to 23 points on every version. "Every time"
+rises on v3.0 and v3.2 and drops slightly on v3.1 (one scenario fewer).
+
+**Run-to-run spread.** The first version of the variant told the model that table data is
+always a list of rows and chart data always CSV, which contradicted the spec: both also accept
+a binding or a `{ source, params }` data-source ref. The variant was corrected and the MDMA
+arm re-run (2026-12-23); the numbers above are from the corrected variant. The first version
+scored 85.6% / 72.2% / 80.9% renderable and 55.6% / 44.4% / 44.4% "every time". The benchmark
+scenarios never ask for bindings or data sources, and none of the 540 variant generations uses
+one, so the correction did not change what the model was asked to produce. The gap between the
+two runs (up to 7 points) is most likely sampling noise at 90 generations per model, which is
+worth keeping in mind when reading single-point differences anywhere in this report.
 
 ### By scenario family, variant (renderable / scored)
 
 | Family | v3.0 | v3.1 | v3.2 |
 | --- | --- | --- | --- |
-| chart | 14/15 | 13/15 | 12/15 |
-| button | 13/15 | 14/15 | 13/15 |
-| data-table | 15/15 | 10/15 | 11/15 |
-| callout | 15/15 | 5/15 | 12/15 |
-| tasklist | 12/15 | 12/15 | 12/14 |
-| contact-form | 8/15 | 11/15 | 12/15 |
+| chart | 15/15 | 12/15 | 13/15 |
+| button | 12/15 | 14/15 | 15/15 |
+| data-table | 11/15 | 10/15 | 9/15 |
+| callout | 13/15 | 8/15 | 12/15 |
+| tasklist | 12/15 | 11/15 | 10/15 |
+| contact-form | 7/14 | 12/15 | 11/15 |
 
 ### By variant, default prompt → Bielik variant
 
 | Variant | v3.0 | v3.1 | v3.2 |
 | --- | --- | --- | --- |
-| minimal | 21/30 → 27/30 | 19/30 → 25/30 | 22/30 → 28/30 |
-| realistic | 16/30 → 24/30 | 22/30 → 26/30 | 17/30 → 24/30 |
-| adversarial | 13/28 → 26/30 | 7/30 → 14/30 | 10/30 → 20/29 |
+| minimal | 21/30 → 26/30 | 19/30 → 26/30 | 22/30 → 27/30 |
+| realistic | 16/30 → 23/30 | 22/30 → 25/30 | 17/30 → 24/30 |
+| adversarial | 13/28 → 21/29 | 7/30 → 16/30 | 10/30 → 19/30 |
 
 ## Result 2: MDMA vs the other formats on Bielik
 
@@ -61,18 +71,18 @@ Renderable rate, ↑ higher is better:
 
 | Model | MDMA (variant) | MDMA (default) | OpenUI Lang | json-render | A2UI (transport) | AGenUI (A2UI SDK) |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bielik-11B-v3.0 | **85.6%** | 56.8% | 28.9% | 32.2% | 6.7% | 48.9% |
-| Bielik-11B-v3.1 | **72.2%** | 53.3% | 11.1% | 32.2% | 18.9% | 26.7% |
-| Bielik-11B-v3.2 | **80.9%** | 54.4% | 20.2% | 29.4% | 0.0% | 41.6% |
+| Bielik-11B-v3.0 | **78.7%** | 56.8% | 28.9% | 32.2% | 6.7% | 48.9% |
+| Bielik-11B-v3.1 | **74.4%** | 53.3% | 11.1% | 32.2% | 18.9% | 26.7% |
+| Bielik-11B-v3.2 | **77.8%** | 54.4% | 20.2% | 29.4% | 0.0% | 41.6% |
 | Gemma-4-26B-A4B (reference) | 98.9% | | 78.9% | 83.3% | 81.1% | 93.3% |
 
 "Every time" rate, ↑ higher is better:
 
 | Model | MDMA (variant) | MDMA (default) | OpenUI Lang | json-render | A2UI (transport) | AGenUI (A2UI SDK) |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bielik-11B-v3.0 | **55.6%** | 33.3% | 0.0% | 5.6% | 0.0% | 16.7% |
-| Bielik-11B-v3.1 | **44.4%** | 44.4% | 0.0% | 5.6% | 0.0% | 5.6% |
-| Bielik-11B-v3.2 | **44.4%** | 22.2% | 0.0% | 5.6% | 0.0% | 5.6% |
+| Bielik-11B-v3.0 | **50.0%** | 33.3% | 0.0% | 5.6% | 0.0% | 16.7% |
+| Bielik-11B-v3.1 | **38.9%** | 44.4% | 0.0% | 5.6% | 0.0% | 5.6% |
+| Bielik-11B-v3.2 | **55.6%** | 22.2% | 0.0% | 5.6% | 0.0% | 5.6% |
 | Gemma-4-26B-A4B (reference) | 94.4% | | 50.0% | 38.9% | 44.4% | 77.8% |
 
 The OpenUI column is the prompt generated by the shipped library (`@openuidev/react-ui`
@@ -84,7 +94,8 @@ models depend on examples.
 How to read this:
 
 - **With the Bielik variant, MDMA is the only format that renders most of the time on all three
-  versions.** On "every time" it is about 39 points ahead of the next scored format on each version.
+  versions.** On "every time" it is at least 33 points ahead of the next scored format on each
+  version.
 - **With the default MDMA prompt, the lead is much smaller.** Default MDMA is ahead of the
   shipped OpenUI prompt and json-render, but level with OpenUI's older prompt with examples
   (56.8% vs 64.4% on v3.0, 53.3% vs 56.7% on v3.1, 54.4% vs 52.2% on v3.2).
@@ -116,21 +127,25 @@ aimed at each row above. It changes nothing in the MDMA spec or validator.
 
 ### With the variant (what is left)
 
-Validator issue counts across the 270 variant generations; one generation can carry several.
+63 of the 270 variant generations fail. Generations with each failure (one generation can
+have several):
 
-| Failure | Count |
+| Failure | Generations |
 | --- | --- |
-| Duplicate component ids | 16 |
-| Callout variant outside the enum | 10 |
-| Multi-step flow in one message (button → button, tasklist + button) | 10 |
-| YAML parse errors (unclosed quotes, broken keys) | 11 |
-| No MDMA block | 7 |
-| Component written outside the `mdma` fence | 5 |
-| Form without `onSubmit` | 3 |
-| Invalid select options or field types | 6 |
+| YAML parse error (duplicate keys, a list where a key was expected, unclosed quotes) | 12 |
+| No MDMA block | 11 |
+| Several interactive components, or a multi-step flow, in one message | 9 |
+| Form without `onSubmit` | 7 |
+| Callout variant outside the enum | 7 |
+| Duplicate component ids | 6 |
+| Truncated (unclosed `mdma` block) | 5 |
+| Invalid form field type | 5 |
+| Component written outside the `mdma` fence | 3 |
+| HTML-style `<thinking>` tag | 2 |
 
-v3.1's weak spot is callouts (5/15): it keeps writing callout variants the enum does not
-accept. Duplicate ids remain the largest single problem across versions.
+YAML errors and missing blocks are now the largest groups. Adversarial table requests are the
+hardest scenario for all three versions: rows with repeated keys, rows written as CSV lines,
+or a prose answer with no block.
 
 ## How this run differs
 
@@ -145,7 +160,7 @@ accept. Duplicate ids remain the largest single problem across versions.
 | Concurrency | 6 | 3 (endpoint rate limits) |
 | Scenarios, repeats, validators | 18 × 5, each format's own validator | same |
 
-Median latency was about 6 s per generation, with a maximum of 177 s. No requests failed.
+Median latency was about 5 to 6 s per generation, with a maximum of 177 s. No requests failed.
 
 One scorer fix came out of this run: json-render's `validateSpec()` throws, rather than
 reporting an issue, when an element's `children` is not an array. Bielik produced such
@@ -165,18 +180,22 @@ This only affects malformed output and does not change any main-report number.
 
 Raw generations are in this folder:
 
-- [`generations.jsonl`](generations.jsonl): 1,620 records, all six formats, MDMA with the
-  `speakleash/bielik` variant.
+- [`generations.jsonl`](generations.jsonl): 1,620 records, all six formats. MDMA with the
+  corrected `speakleash/bielik` variant (2026-12-23); the other formats from 2026-12-14.
+- [`generations-first-variant.jsonl`](generations-first-variant.jsonl): 270 records, MDMA
+  only, with the first version of the variant (2026-12-14), before the data-form correction.
 - [`generations-default-prompt.jsonl`](generations-default-prompt.jsonl): 270 records, MDMA
   only, with the generic author prompt (run before the variant existed).
 
-The Bielik models are opt-in rows in `src/models.ts` (`OPT_IN_MODELS`). With a PLGrid LLM Lab
-key in `BIELIK_API_KEY`:
+The Bielik models are opt-in rows in `src/models.ts` (`OPT_IN_MODELS`). `run.ts` refuses them
+unless `BENCH_RESULTS_DIR` points away from the published ledger. With a PLGrid LLM Lab key in
+`BIELIK_API_KEY`:
 
 ```bash
 BENCH_RESULTS_DIR=results-bielik pnpm tsx src/run.ts \
   --models speakleash/Bielik-11B-v3.0-Instruct,speakleash/Bielik-11B-v3.1-Instruct,speakleash/Bielik-11B-v3.2-Instruct \
   --k 5
+BENCH_RESULTS_DIR=results-bielik pnpm tsx src/score.ts
 ```
 
 The A2UI arm needs the Python SDK (`A2UI_PYTHON`), as in the main report.

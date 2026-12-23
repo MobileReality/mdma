@@ -5,7 +5,10 @@
  *
  * Convention:
  *   - <family> is the openrouter vendor segment (e.g. "anthropic", "google",
- *     "meta-llama") or the literal "openai" for `openai:*` providers.
+ *     "meta-llama") or the literal "openai" for `openai:*` providers. An
+ *     `openai:*` provider whose model id has a vendor segment (a Hugging Face
+ *     id served by an OpenAI-compatible endpoint, e.g.
+ *     `openai:chat:speakleash/Bielik-11B-v3.0-Instruct`) uses that segment.
  *   - <model>.ts is matched by substring against the actual model id, so
  *     `anthropic/haiku.ts` matches `claude-haiku-4-5`, `claude-3.5-haiku`, etc.
  *   - The variant must export `<EXPORT_PREFIX>_<MODEL>` where <MODEL> is the

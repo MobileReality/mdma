@@ -54,17 +54,18 @@ export function PromptMatrix() {
           ['grok-4.7', '✅', '✅', '✅', '✅'],
           ['grok-4.6', '✅', '✅', '✅', '✅'],
           ['grok-4.5', '✅', '✅', '✅', '✅'],
-          ['bielik-11b-v3.2 §', '🟡', '🟡', '🔴', '🟡'],
+          ['bielik-11b-v3.2 §', '🟡', '🔴', '🔴', '🟡'],
           ['bielik-11b-v3.1 §', '🟡', '🟡', '🟡', '🟡'],
-          ['bielik-11b-v3.0 §', '🔴', '✅', '🔴', '🟡'],
+          ['bielik-11b-v3.0 §', '🟡', '✅', '🟡', '🟡'],
         ]}
       />
       <p className="docs-note">
         § <strong>Bielik (SpeakLeash)</strong> — Polish open-weights 11B models, not on OpenRouter;
         evaluated through PLGrid's LLM Lab (OpenAI-compatible endpoint) with the{' '}
-        <code>speakleash/bielik</code> variant. Pass rates range from 77% to 100% per suite; the
-        most common misses are inline data where a data source was asked for, extra form fields, and
-        an MDMA block in a follow-up that should be plain text. Format comparison:{' '}
+        <code>speakleash/bielik</code> variant, one run per suite. Pass rates range from 69% to 100%
+        per suite; the most common misses are inline data where a data source was asked for, an MDMA
+        block in a follow-up that should be plain text, extra form fields (mostly v3.2) and
+        duplicate component ids. Format comparison:{' '}
         <a
           href="https://github.com/MobileReality/mdma/tree/main/benchmarks/genui-formats/results/models/bielik-11b-v3"
           target="_blank"
