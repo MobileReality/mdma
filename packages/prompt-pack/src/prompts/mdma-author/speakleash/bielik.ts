@@ -8,7 +8,8 @@
  * targeted by a block below:
  *
  *   - a checklist request answered as Markdown `- [ ]` items, no mdma block
- *   - table `data` written as a CSV `|` block scalar, copied from chart
+ *   - inline table `data` written as a CSV `|` block scalar, copied from chart
+ *     (bindings and data-source refs stay valid for both; the block says so)
  *   - callout `variant: danger` (valid on button, not on callout)
  *   - invented form field types (`button`, `rating`, `scale`)
  *   - numeric select option values
@@ -50,9 +51,11 @@ items:
     text: "Create a backup"
 \`\`\`
 
-### Table \`data\` is a list of rows, chart \`data\` is CSV text
+### Inline table \`data\` is a list of rows, inline chart \`data\` is CSV text
 
-Only \`type: chart\` takes CSV text under \`data: |\`. A \`type: table\` takes a YAML list of row objects whose keys match the \`columns\` keys. Never write \`data: |\` in a table.
+When you write the data inline, only \`type: chart\` takes CSV text under \`data: |\`. A \`type: table\` takes a YAML list of row objects whose keys match the \`columns\` keys. Never write \`data: |\` in a table.
+
+Inline data is one of three forms. A table's or chart's \`data\` can also be a binding such as \`"{{orders.rows}}"\`, or a data-source ref such as \`{ source: sales-by-month, params: { year: 2026 } }\` when the data-source catalog has a matching source. A select's \`options\` can be the same kind of ref. If the request names a data source from the catalog, use the ref instead of inline data.
 
 \`\`\`mdma
 type: table
