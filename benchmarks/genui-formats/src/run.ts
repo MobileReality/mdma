@@ -14,17 +14,12 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import 'dotenv/config';
 import { ADAPTERS, ADAPTER_BY_ID, type FormatAdapter } from './adapters/index.js';
-import { MODELS, type ModelSpec, type Rung } from './models.js';
+import { ALL_MODELS, MODELS, type ModelSpec, OPT_IN_MODELS, type Rung } from './models.js';
+import { LEDGER, RAW_DIR as RAW, USES_PUBLISHED_RESULTS } from './paths.js';
 import { SCENARIOS, type Scenario } from './scenarios.js';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RESULTS = join(ROOT, 'results');
-const RAW = join(RESULTS, 'raw');
-const LEDGER = join(RESULTS, 'generations.jsonl');
 
 /** Identical for every format and model — only the system prompt varies. */
 const TEMPERATURE = 0.7;
@@ -75,7 +70,8 @@ function parseArgs(argv: string[]): Args {
 }
 
 function selectModels(args: Args): ModelSpec[] {
-  let models = MODELS;
+  // Opt-in models are reachable only by naming them.
+  let models = args.models.length ? ALL_MODELS : MODELS;
   if (args.rungs.length) models = models.filter((m) => args.rungs.includes(m.rung));
   if (args.models.length) models = models.filter((m) => args.models.includes(m.id));
   return models;
@@ -154,16 +150,26 @@ async function generate(
   let lastError = '';
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://github.com/MobileReality/mr-mdma',
-          'X-Title': 'MDMA generative-UI format benchmark',
+      const res = await fetch(
+        model.endpoint
+          ? `${model.endpoint.baseUrl}/chat/completions`
+          : 'https://openrouter.ai/api/v1/chat/completions',
+        {
+          method: 'POST',
+          headers: model.endpoint
+            ? {
+                Authorization: `Bearer ${process.env[model.endpoint.apiKeyEnv]}`,
+                'Content-Type': 'application/json',
+              }
+            : {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                'HTTP-Referer': 'https://github.com/MobileReality/mr-mdma',
+                'X-Title': 'MDMA generative-UI format benchmark',
+              },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      });
+      );
 
       if (!res.ok) {
         const text = await res.text();
@@ -228,9 +234,20 @@ async function main(): Promise<void> {
 
   if (args.dry) return;
 
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey)
+  const optIn = models.filter((m) => OPT_IN_MODELS.includes(m));
+  if (optIn.length && USES_PUBLISHED_RESULTS)
+    throw new Error(
+      `${optIn.map((m) => m.id).join(', ')} would be added to the published ledger. Set BENCH_RESULTS_DIR (e.g. results-bielik) for opt-in models.`,
+    );
+
+  const apiKey = process.env.OPENROUTER_API_KEY ?? '';
+  if (!apiKey && models.some((m) => !m.endpoint))
     throw new Error('OPENROUTER_API_KEY is not set (put it in benchmarks/genui-formats/.env)');
+  for (const m of models) {
+    if (m.endpoint && !process.env[m.endpoint.apiKeyEnv])
+      throw new Error(`${m.endpoint.apiKeyEnv} is not set (needed for ${m.id})`);
+  }
+  const concurrency = Math.min(CONCURRENCY, ...models.map((m) => m.maxConcurrency ?? CONCURRENCY));
 
   mkdirSync(RAW, { recursive: true });
   const done = loadDone();
@@ -296,9 +313,9 @@ async function main(): Promise<void> {
   }
 
   if (skipped) console.log(`skipping ${skipped} already-done generation(s)\n`);
-  console.log(`running ${tasks.length} generation(s) at concurrency ${CONCURRENCY}\n`);
+  console.log(`running ${tasks.length} generation(s) at concurrency ${concurrency}\n`);
 
-  await pool(tasks, CONCURRENCY);
+  await pool(tasks, concurrency);
 
   console.log(`\ndone — ${completed} generated, ${failed} errored, ${skipped} skipped`);
   console.log(`ledger: ${LEDGER}\n`);

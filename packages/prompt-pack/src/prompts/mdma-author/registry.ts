@@ -22,6 +22,7 @@ import { MDMA_AUTHOR_PROMPT_GEMINI_3_1_PRO_PREVIEW } from './google/gemini-3.1-p
 import { MDMA_AUTHOR_PROMPT_GEMMA } from './google/gemma.js';
 import { MDMA_AUTHOR_PROMPT } from './default.js';
 import { MDMA_AUTHOR_PROMPT_MDMA_IL } from './mobile-reality/mdma-il.js';
+import { MDMA_AUTHOR_PROMPT_BIELIK } from './speakleash/bielik.js';
 import { MDMA_AUTHOR_PROMPT_GPT_4_1 } from './openai/gpt-4.1.js';
 import { MDMA_AUTHOR_PROMPT_GPT_4_1_MINI } from './openai/gpt-4.1-mini.js';
 import { MDMA_AUTHOR_PROMPT_GPT_4_1_NANO } from './openai/gpt-4.1-nano.js';
@@ -152,6 +153,13 @@ export const AUTHOR_PROMPT_VARIANTS: AuthorPromptVariant[] = [
     description:
       'Open-weights Gemma family (Gemma 4 26B-a4b / 31B, Gemma 3n 4B). Gemini-native Markdown framing with all defensive blocks bundled (fence closing, scope discipline, string select values) for the open-model tier.',
     prompt: MDMA_AUTHOR_PROMPT_GEMMA,
+  },
+  {
+    id: 'speakleash/bielik',
+    label: 'SpeakLeash — Bielik',
+    description:
+      'Polish open-weights Bielik 11B v3.x. Targets its measured mistakes: checklists as Markdown instead of tasklist, CSV table data, invalid callout variants and field types, missing onSubmit, repeated documents.',
+    prompt: MDMA_AUTHOR_PROMPT_BIELIK,
   },
   {
     id: 'mobile-reality/mdma-il',
