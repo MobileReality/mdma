@@ -26,17 +26,11 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ADAPTER_BY_ID, type FailureKind, type FormatAdapter } from './adapters/index.js';
 import { ALL_MODELS as MODELS } from './models.js';
+import { LEDGER, RESULTS_JSON as OUT } from './paths.js';
 import { SCENARIOS } from './scenarios.js';
 import type { GenerationRecord } from './run.js';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RESULTS_DIR = join(ROOT, process.env.BENCH_RESULTS_DIR ?? 'results');
-const LEDGER = join(RESULTS_DIR, 'generations.jsonl');
-const OUT = join(RESULTS_DIR, 'results.json');
 
 export interface CellResult {
   model: string;

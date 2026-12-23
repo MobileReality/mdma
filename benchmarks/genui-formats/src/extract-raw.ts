@@ -10,13 +10,9 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { LEDGER, RAW_DIR as RAW } from './paths.js';
 import type { GenerationRecord } from './run.js';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const LEDGER = join(ROOT, 'results', 'generations.jsonl');
-const RAW = join(ROOT, 'results', 'raw');
 
 if (!existsSync(LEDGER)) throw new Error(`no ledger at ${LEDGER}`);
 

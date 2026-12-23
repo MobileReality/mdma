@@ -14,18 +14,12 @@
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import 'dotenv/config';
 import { ADAPTERS, ADAPTER_BY_ID, type FormatAdapter } from './adapters/index.js';
-import { ALL_MODELS, MODELS, type ModelSpec, type Rung } from './models.js';
+import { ALL_MODELS, MODELS, type ModelSpec, OPT_IN_MODELS, type Rung } from './models.js';
+import { LEDGER, RAW_DIR as RAW, USES_PUBLISHED_RESULTS } from './paths.js';
 import { SCENARIOS, type Scenario } from './scenarios.js';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-/** BENCH_RESULTS_DIR keeps trial runs out of the published results. */
-const RESULTS = join(ROOT, process.env.BENCH_RESULTS_DIR ?? 'results');
-const RAW = join(RESULTS, 'raw');
-const LEDGER = join(RESULTS, 'generations.jsonl');
 
 /** Identical for every format and model — only the system prompt varies. */
 const TEMPERATURE = 0.7;
@@ -239,6 +233,12 @@ async function main(): Promise<void> {
   console.log(`total     ${total} generations\n`);
 
   if (args.dry) return;
+
+  const optIn = models.filter((m) => OPT_IN_MODELS.includes(m));
+  if (optIn.length && USES_PUBLISHED_RESULTS)
+    throw new Error(
+      `${optIn.map((m) => m.id).join(', ')} would be added to the published ledger. Set BENCH_RESULTS_DIR (e.g. results-bielik) for opt-in models.`,
+    );
 
   const apiKey = process.env.OPENROUTER_API_KEY ?? '';
   if (!apiKey && models.some((m) => !m.endpoint))

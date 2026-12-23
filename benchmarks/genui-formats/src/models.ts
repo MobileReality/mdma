@@ -129,11 +129,6 @@ export const MODELS: ModelSpec[] = [
   },
 ];
 
-/**
- * Models outside the published ladder, run only when named with `--models`.
- * They stay out of MODELS so `--rungs` runs and the published report are
- * unchanged by their presence.
- */
 const PLGRID_LLMLAB = { baseUrl: 'https://llmlab.plgrid.pl/api/v1', apiKeyEnv: 'BIELIK_API_KEY' };
 
 /**
@@ -150,6 +145,12 @@ const bielik = (version: string): ModelSpec => ({
   maxConcurrency: 3,
 });
 
+/**
+ * Models outside the published ladder, run only when named with `--models`.
+ * They stay out of MODELS so `--rungs` runs leave them out, and run.ts refuses
+ * them unless BENCH_RESULTS_DIR points away from the published ledger, so the
+ * published report and its totals are unchanged by their presence.
+ */
 export const OPT_IN_MODELS: ModelSpec[] = [bielik('3.0'), bielik('3.1'), bielik('3.2')];
 
 export const ALL_MODELS: ModelSpec[] = [...MODELS, ...OPT_IN_MODELS];
