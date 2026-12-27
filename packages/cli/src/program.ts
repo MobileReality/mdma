@@ -4,7 +4,7 @@ import { createCommand } from './commands/create.js';
 import { promptCommand } from './commands/prompt.js';
 import { validateCommand } from './commands/validate.js';
 
-const { version } = createRequire(import.meta.url)('../package.json');
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
 
 export const DATA_SOURCES_FILE_FORMAT =
   'JSON array of data-source definitions (name, kind: rows | series | options, columns, params), without data';
