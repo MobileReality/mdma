@@ -12,7 +12,7 @@ export type MdmaBlockProps = {
 /**
  * Renders one parsed MDMA block: looks up the renderer for its component type
  * (caller-supplied first, then the built-ins) and hands it the component, its
- * state, and the two store callbacks.
+ * state, and the store callbacks.
  */
 export const MdmaBlock = defineComponent({
   name: 'MdmaBlock',
@@ -28,6 +28,7 @@ export const MdmaBlock = defineComponent({
     const componentState = useComponentState(() => props.block.component.id);
 
     const dispatch = (action: StoreAction) => store.value.dispatch(action);
+    const checkPolicy = (action: StoreAction) => store.value.checkPolicy(action);
     const resolveBinding = (expr: string) => store.value.resolveBinding(expr);
 
     const Renderer = computed<MdmaBlockRenderer | undefined>(() => {
@@ -48,6 +49,7 @@ export const MdmaBlock = defineComponent({
         component: props.block.component,
         componentState: componentState.value,
         dispatch,
+        checkPolicy,
         resolveBinding,
       });
     };

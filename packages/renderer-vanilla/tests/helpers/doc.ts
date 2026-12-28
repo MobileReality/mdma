@@ -4,6 +4,7 @@ import {
   AttachableRegistry,
   createDocumentStore,
   type DataSourceMap,
+  type DocumentStoreOptions,
 } from '@mobile-reality/mdma-runtime';
 import type { MdmaBlock, MdmaRoot } from '@mobile-reality/mdma-spec';
 import remarkGfm from 'remark-gfm';
@@ -17,11 +18,14 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMdma, {});
  * the same pipeline the demo uses, so renderer tests run against real component
  * state rather than hand-built fixtures.
  */
-export async function parseDoc(markdown: string, options: { dataSources?: DataSourceMap } = {}) {
+export async function parseDoc(
+  markdown: string,
+  options: { dataSources?: DataSourceMap; policy?: DocumentStoreOptions['policy'] } = {},
+) {
   const ast = await parseAst(markdown);
   const registry = new AttachableRegistry();
   registerAllCoreAttachables(registry);
-  return { ast, store: createDocumentStore(ast, { registry, dataSources: options.dataSources }) };
+  return { ast, store: createDocumentStore(ast, { registry, ...options }) };
 }
 
 /** Parse markdown into an AST without a store — for streamed re-parses. */

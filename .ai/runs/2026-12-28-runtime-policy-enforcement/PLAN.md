@@ -5,7 +5,7 @@
 | # | Step | Status | Commit |
 |---|---|---|---|
 | 1 | Runtime: block denied side effects in `applyAction`, log `policy_violation`, expose the denial; tests | done | see log |
-| 2 | Renderers: a denied webhook shows `denied`, not `triggered`; tests | todo | |
+| 2 | Renderers: a denied webhook shows `denied`, not `triggered`; tests | done | see log |
 | 3 | Docs and changeset | todo | |
 
 ## Decisions

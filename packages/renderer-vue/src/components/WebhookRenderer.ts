@@ -1,11 +1,12 @@
 import { defineComponent, h, ref } from 'vue';
+import type { StoreAction } from '@mobile-reality/mdma-spec';
 import { blockRendererProps } from '../renderers/renderer-props.js';
 
 export const WebhookRenderer = defineComponent({
   name: 'WebhookRenderer',
   props: blockRendererProps,
   setup(props) {
-    const triggered = ref(false);
+    const outcome = ref<'triggered' | 'denied'>();
 
     return () => {
       const component = props.component;
@@ -18,19 +19,18 @@ export const WebhookRenderer = defineComponent({
         h(
           'span',
           { class: `mdma-webhook-status mdma-webhook-status--${status}` },
-          `Webhook: ${triggered.value ? 'triggered' : status}`,
+          `Webhook: ${outcome.value ?? status}`,
         ),
-        !triggered.value && status === 'idle'
+        !outcome.value && status === 'idle'
           ? h(
               'button',
               {
                 type: 'button',
                 class: 'mdma-webhook-trigger',
                 onClick: () => {
-                  triggered.value = true;
                   // Signals the user fired the webhook. Real HTTP execution is the (unbuilt) webhook
                   // engine; this routes the trigger + request shape so an agent/host can act on it.
-                  props.dispatch({
+                  const action: StoreAction = {
                     type: 'INTEGRATION_CALLED',
                     componentId: component.id,
                     integrationId: 'webhook',
@@ -39,7 +39,9 @@ export const WebhookRenderer = defineComponent({
                       url: component.url,
                       method: component.method,
                     },
-                  });
+                  };
+                  outcome.value = props.checkPolicy?.(action) ? 'denied' : 'triggered';
+                  props.dispatch(action);
                 },
               },
               'Trigger webhook',

@@ -1,4 +1,9 @@
-import type { ComponentState, DataSlotState, DataSort } from '@mobile-reality/mdma-runtime';
+import type {
+  ComponentState,
+  DataSlotState,
+  DataSort,
+  PolicyViolation,
+} from '@mobile-reality/mdma-runtime';
 import type { MdmaComponent, StoreAction } from '@mobile-reality/mdma-spec';
 import type { RenderContext } from '../context/render-context.js';
 
@@ -7,6 +12,8 @@ export interface MdmaBlockRendererProps {
   component: MdmaComponent;
   componentState: ComponentState | undefined;
   dispatch: (action: StoreAction) => void;
+  /** Tells whether the store's policy denies an action. Unset when a host renders without it. */
+  checkPolicy?: (action: StoreAction) => PolicyViolation | undefined;
   resolveBinding: (expr: string) => unknown;
   /** Host customizations — data sources, element overrides, custom variants. */
   context: RenderContext;

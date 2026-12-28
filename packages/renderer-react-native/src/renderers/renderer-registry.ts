@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { MdmaComponent, StoreAction } from '@mobile-reality/mdma-spec';
-import type { ComponentState } from '@mobile-reality/mdma-runtime';
+import type { ComponentState, PolicyViolation } from '@mobile-reality/mdma-runtime';
 import { FormRenderer } from '../components/FormRenderer.js';
 import { ButtonRenderer } from '../components/ButtonRenderer.js';
 import { TasklistRenderer } from '../components/TasklistRenderer.js';
@@ -20,6 +20,8 @@ export interface MdmaBlockRendererProps {
   component: MdmaComponent;
   componentState: ComponentState | undefined;
   dispatch: (action: StoreAction) => void;
+  /** Tells whether the store's policy denies an action. Unset when a host renders without it. */
+  checkPolicy?: (action: StoreAction) => PolicyViolation | undefined;
   resolveBinding: (expr: string) => unknown;
 }
 
