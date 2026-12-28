@@ -12,13 +12,13 @@ export interface ParkedInterrupts {
   /** The interrupts to show as still waiting for the user. */
   waiting: readonly AguiInterrupt[];
   readonly decisions: Map<string, Decision>;
-  /** Messages first streamed by a run that resumed this set. They ask for something new. */
-  readonly resumedMessageIds: Set<string>;
 }
 
 /** A resume that is under way, from the `runAgent` call until its run reports `RUN_FINISHED`. */
 export interface ResumeInFlight {
   readonly answered: ParkedInterrupts;
+  /** Messages first streamed by the resumed run. They ask for something new. */
+  readonly newMessageIds: Set<string>;
   /** What the resumed run parked on, empty when it just finished. Stays unset if the resume fails. */
   next?: ParkedInterrupts;
   /** Resolves once actions held back during the resume can be handled. */
@@ -27,12 +27,7 @@ export interface ResumeInFlight {
 }
 
 export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInterrupts {
-  return {
-    all: interrupts,
-    waiting: interrupts,
-    decisions: new Map(),
-    resumedMessageIds: new Set(),
-  };
+  return { all: interrupts, waiting: interrupts, decisions: new Map() };
 }
 
 export function startResume(answered: ParkedInterrupts): ResumeInFlight {
@@ -40,7 +35,16 @@ export function startResume(answered: ParkedInterrupts): ResumeInFlight {
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  return { answered, released, release };
+  return { answered, newMessageIds: new Set(), released, release };
+}
+
+/** Find the parked interrupts that name a component, by `metadata.componentId` or else by `id`. */
+export function matchNamedInterrupts(
+  parked: ParkedInterrupts,
+  componentId: string,
+): readonly AguiInterrupt[] {
+  const byMeta = parked.all.filter((i) => i.metadata?.componentId === componentId);
+  return byMeta.length > 0 ? byMeta : parked.all.filter((i) => i.id === componentId);
 }
 
 /**
@@ -56,10 +60,8 @@ export function matchInterrupts(
   componentId: string,
   isRendered: (componentId: string) => boolean,
 ): readonly AguiInterrupt[] {
-  const byMeta = parked.all.filter((i) => i.metadata?.componentId === componentId);
-  if (byMeta.length > 0) return byMeta;
-  const byId = parked.all.filter((i) => i.id === componentId);
-  if (byId.length > 0) return byId;
+  const named = matchNamedInterrupts(parked, componentId);
+  if (named.length > 0) return named;
   const answered = parked.all.filter(
     (i) => parked.decisions.get(i.id)?.componentId === componentId,
   );

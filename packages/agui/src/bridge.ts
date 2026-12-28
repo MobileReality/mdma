@@ -6,6 +6,7 @@ import {
   type ResumeInFlight,
   isFullyAnswered,
   matchInterrupts,
+  matchNamedInterrupts,
   parkInterrupts,
   recordDecision,
   resumeEntries,
@@ -339,7 +340,7 @@ export function createMdmaAgentBridge(
     componentId: string,
     messageId: string,
   ): boolean {
-    if (!resume || resume.answered.resumedMessageIds.has(messageId)) return false;
+    if (!resume || resume.newMessageIds.has(messageId)) return false;
     return matchInterrupts(resume.answered, componentId, isRendered).length > 0;
   }
 
@@ -370,7 +371,13 @@ export function createMdmaAgentBridge(
     const isHeld = heldBy !== undefined;
     while (heldBy) {
       await heldBy.released;
-      if (disposed || !heldBy.next || isOutdated(heldBy.next, action.componentId)) return;
+      const { next, newMessageIds } = heldBy;
+      if (disposed || !next || isOutdated(next, action.componentId)) return;
+      // An older document cannot refer to these interrupts unless one of them names its component.
+      const isUnrelated =
+        !newMessageIds.has(messageId) &&
+        matchNamedInterrupts(next, action.componentId).length === 0;
+      if (next.all.length > 0 && isUnrelated) return;
       heldBy = resuming;
     }
     const answering = parked;
@@ -415,7 +422,8 @@ export function createMdmaAgentBridge(
     if (resumed) {
       resumed.next = parked;
       // The AG-UI client registers the new interrupts only after every subscriber has seen
-      // RUN_FINISHED, and refuses a resume for them before that.
+      // RUN_FINISHED, and refuses a resume for them before that. A subscriber that handles the event
+      // for longer than a macrotask makes that resume fail, which lists the interrupts as waiting.
       setTimeout(resumed.release, 0);
     }
     void flush();
@@ -433,7 +441,7 @@ export function createMdmaAgentBridge(
     if (!buf) {
       buf = { latest: text, lastParseAt: 0, timer: null, seq: 0, applied: 0, origin };
       pending.set(messageId, buf);
-      resuming?.answered.resumedMessageIds.add(messageId);
+      resuming?.newMessageIds.add(messageId);
     } else {
       buf.latest = text;
       buf.origin = origin;

@@ -642,6 +642,44 @@ describe('an action taken while a resume is in flight', () => {
     expect(userMessages(agent)).toEqual([]);
   });
 
+  it.each(['auto', 'interrupt'] as const)(
+    'does not answer an interrupt that names nothing from an older document in %s mode',
+    async (resumeMode) => {
+      const { agent, requests, waitingIds, submit, finishRun } = await resumeInto(
+        GATE,
+        [parkedOn({ id: 'delete-prod-db' })],
+        { resumeMode },
+      );
+      submit('ada@example.com');
+      finishRun();
+      await settle();
+      expect(requests).toHaveLength(2);
+      expect(waitingIds()).toEqual(['delete-prod-db']);
+      expect(userMessages(agent)).toEqual([]);
+    },
+  );
+
+  it('ignores a repeated action on a document from a failed attempt during the retry', async () => {
+    const { paused, resume: finishRetry } = pause();
+    const { agent, requests, waitingIds, approve, finishRun } = await resumeInto(
+      GATE,
+      [{ type: 'RUN_ERROR', message: 'model unavailable' }],
+      { runs: [[paused, parkedOn(...GATE)]] },
+    );
+    finishRun();
+    await settle();
+    approve('bob', 'm2');
+    await settle();
+    expect(requests).toHaveLength(3);
+
+    approve('bob', 'm2');
+    finishRetry();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(waitingIds()).toEqual(['gate1']);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
   it('opens a user turn when the resumed run finishes without interrupts', async () => {
     const { agent, requests, approve, finishRun } = await resumeInto(BOTH, [RUN_FINISHED]);
     approve('bob', 'm2');
