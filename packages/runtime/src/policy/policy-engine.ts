@@ -48,6 +48,11 @@ export class PolicyEngine {
     };
   }
 
+  /** True when a rule names the action, also one for another environment. */
+  hasRuleFor(action: string): boolean {
+    return this.policy.rules.some((rule) => rule.action === action);
+  }
+
   enforce(action: string): void {
     const result = this.evaluate(action);
     if (!result.allowed) {

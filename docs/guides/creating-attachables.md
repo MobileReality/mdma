@@ -275,7 +275,7 @@ A denial from `ctx.policy.enforce` goes to `onHandlerError`. It does not write a
 
 When the host passes a `policy` to the store, the store also checks what is dispatched, by `store.dispatch` and `ctx.dispatch` alike:
 
-- `onAction` does not run for an `ACTION_TRIGGERED` whose `actionId` a rule denies.
+- `onAction` does not run for an `ACTION_TRIGGERED` that the policy denies.
 - An `INTEGRATION_CALLED` that the policy denies is not applied. `ctx.dispatch` does not throw: the store logs a `policy_violation` and calls `onPolicyViolation`. The name checked is the `integrationId`, so the example above also needs `timer` to be allowed if the policy has `defaultEffect: 'deny'`.
 
 See [Policies](../getting-started/concepts.md#policies) for the full mapping.

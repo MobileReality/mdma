@@ -216,6 +216,22 @@ describe("defaultEffect: 'deny'", () => {
     expect(store.getComponentState('gate')?.values.status).toBe('denied');
   });
 
+  it('denies an action that a rule allows only in another environment', () => {
+    const policy: Policy = {
+      ...denyEverything,
+      rules: [{ action: 'send_email', environments: ['production'], effect: 'allow' }],
+    };
+    const preview = setup({ policy, environment: 'preview' });
+    const production = setup({ policy, environment: 'production' });
+
+    preview.store.dispatch(click('send_email'));
+    production.store.dispatch(click('send_email'));
+
+    expect(preview.emitted).toEqual([]);
+    expect(preview.loggedTypes()).toEqual(['policy_violation']);
+    expect(production.emitted).toEqual([click('send_email')]);
+  });
+
   it('denies integrations that no rule allows', () => {
     const policy: Policy = {
       ...denyEverything,

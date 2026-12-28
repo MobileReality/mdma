@@ -19,18 +19,24 @@ export function findPolicyViolation(
   policy: PolicyEngine,
   action: StoreAction,
 ): PolicyViolation | undefined {
-  if (action.type === 'INTEGRATION_CALLED') {
-    const { integrationId } = action;
-    const policyAction = integrationId === WEBHOOK_INTEGRATION_ID ? 'webhook_call' : integrationId;
-    const { allowed, rule, reason } = policy.evaluate(policyAction);
-    return allowed ? undefined : { action, policyAction, rule, reason };
+  const policyAction = policyActionOf(policy, action);
+  if (policyAction === undefined) return undefined;
+  const { allowed, rule, reason } = policy.evaluate(policyAction);
+  return allowed ? undefined : { action, policyAction, rule, reason };
+}
+
+/** Undefined for actions that a policy does not control. */
+function policyActionOf(policy: PolicyEngine, action: StoreAction): string | undefined {
+  switch (action.type) {
+    case 'INTEGRATION_CALLED':
+      return action.integrationId === WEBHOOK_INTEGRATION_ID
+        ? 'webhook_call'
+        : action.integrationId;
+    case 'ACTION_TRIGGERED':
+      // `defaultEffect: 'deny'` must not disable every button and form: only a rule that names the
+      // action, in whatever environment, tells the store that it is a side effect
+      return policy.hasRuleFor(action.actionId) ? action.actionId : undefined;
+    default:
+      return undefined;
   }
-  if (action.type === 'ACTION_TRIGGERED') {
-    const policyAction = action.actionId;
-    const { allowed, rule, reason } = policy.evaluate(policyAction);
-    // `defaultEffect: 'deny'` must not disable every button and form: only a rule that names the
-    // action tells the store that it is a side effect
-    return allowed || !rule ? undefined : { action, policyAction, rule, reason };
-  }
-  return undefined;
 }

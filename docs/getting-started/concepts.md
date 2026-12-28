@@ -205,11 +205,11 @@ Rules name the actions as follows:
 | Store action | Name checked against the policy | `defaultEffect` applies |
 |---|---|---|
 | `INTEGRATION_CALLED` | `webhook_call` when `integrationId` is `webhook` (what the webhook component dispatches), otherwise the `integrationId` itself | yes |
-| `ACTION_TRIGGERED` | the `actionId` | no, only a rule with that name denies |
+| `ACTION_TRIGGERED` | the `actionId`, if any rule names it | only if a rule names the `actionId`, also for another environment |
 | all others (typing, rendering, approvals) | never checked | no |
 
-- Names must match exactly. A rule for `send_email` stops a button with `onAction: send_email`, but not one with `onAction: send-email`.
-- `defaultEffect: 'deny'` does not disable buttons and forms, because the store cannot tell which action IDs cause side effects. Add a rule for each one that does.
+- Names must match exactly. A rule for `send_email` stops a button with `onAction: send_email`, but not one with `onAction: send-email`. To block the webhook component, name the rule `webhook_call`; a rule named `webhook` does not match it.
+- `defaultEffect: 'deny'` does not disable buttons and forms, because the store cannot tell which action IDs cause side effects. Add a rule for each one that does, for example one that allows `send_email` in `production`: it is then denied everywhere else.
 - `INTEGRATION_CALLED` is checked also when your app dispatches it to record a call that already ran. If the policy denies its name, the `integrationId` and `result` are kept in the `policy_violation` entry. With `defaultEffect: 'deny'`, add an `allow` rule for every `integrationId` you record.
 
 `onPolicyViolation` receives every denied action as it was dispatched, so its values are not redacted. To find out beforehand, call `store.checkPolicy(action)`: it returns the violation, or `undefined` when the action is allowed, and logs nothing. Built-in webhook renderers use it to show "denied" instead of "triggered".
