@@ -28,6 +28,8 @@ const FORM_DOC = [
   '',
 ].join('\n');
 
+const MULTI_DOC = `${APPROVAL_DOC}\n${FORM_DOC}`;
+
 const RUN_FINISHED: WireEvent = { type: 'RUN_FINISHED', threadId: 'thread', runId: 'run' };
 
 /** A real `HttpAgent` whose server answers each run with the next scripted event list. */
@@ -49,6 +51,64 @@ function scriptedAgent(...runs: WireEvent[][]) {
   });
   return { agent, requests };
 }
+
+function parkedOn(...interrupts: { id: string; [field: string]: unknown }[]): WireEvent {
+  return {
+    ...RUN_FINISHED,
+    outcome: {
+      type: 'interrupt',
+      interrupts: interrupts.map((interrupt) => ({ reason: 'input required', ...interrupt })),
+    },
+  };
+}
+
+/** Park a real agent on the given interrupts, with `gate1` and `form1` rendered. */
+async function parkOn(
+  interrupts: { id: string; [field: string]: unknown }[],
+  { runs = [], ...options }: MdmaAgentBridgeOptions & { runs?: WireEvent[][] } = {},
+) {
+  const { agent, requests } = scriptedAgent(
+    [...streamedText('m1', MULTI_DOC), parkedOn(...interrupts)],
+    ...runs,
+  );
+  const bridge = createMdmaAgentBridge(agent, options);
+  await agent.runAgent();
+  await bridge.flush();
+  const store = bridge.documents.get('m1')!.store;
+  return {
+    agent,
+    requests,
+    bridge,
+    waitingIds: () => bridge.interrupts.map((i) => i.id),
+    approve: (actor: string) =>
+      store.dispatch({ type: 'APPROVAL_GRANTED', componentId: 'gate1', actor: { id: actor } }),
+    submit: (email: string) =>
+      store.dispatch({
+        type: 'ACTION_TRIGGERED',
+        componentId: 'form1',
+        actionId: 'submit-form1',
+        payload: { email },
+      }),
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+const gateEntry = (interruptId: string, actor: string) => ({
+  interruptId,
+  status: 'resolved',
+  payload: { kind: 'approval', decision: 'granted', componentId: 'gate1', actor: { id: actor } },
+});
+const formEntry = (interruptId: string, email: string) => ({
+  interruptId,
+  status: 'resolved',
+  payload: {
+    kind: 'action',
+    componentId: 'form1',
+    actionId: 'submit-form1',
+    payload: { email },
+  },
+});
 
 async function runOnce(events: WireEvent[], options: MdmaAgentBridgeOptions = {}) {
   const { agent } = scriptedAgent([...events, RUN_FINISHED]);
@@ -209,5 +269,262 @@ describe('createMdmaAgentBridge with a real @ag-ui/client agent', () => {
       },
     ]);
     expect(bridge.interrupts).toHaveLength(0);
+  });
+});
+
+describe('a run parked on several interrupts', () => {
+  const BOTH = [{ id: 'gate1' }, { id: 'form1' }];
+
+  it('sends one resume carrying every decision', async () => {
+    const seen: string[][] = [];
+    const { requests, waitingIds, approve, submit } = await parkOn(BOTH, {
+      onInterrupt: (waiting) => seen.push(waiting.map((i) => i.id)),
+    });
+
+    approve('ada');
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(waitingIds()).toEqual(['form1']);
+
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].resume).toEqual([
+      gateEntry('gate1', 'ada'),
+      formEntry('form1', 'ada@example.com'),
+    ]);
+    expect(seen).toEqual([['gate1', 'form1'], ['form1'], []]);
+  });
+
+  it('replaces an earlier decision instead of answering the last interrupt with it', async () => {
+    const { requests, waitingIds, approve, submit } = await parkOn(BOTH);
+
+    approve('ada');
+    approve('bob');
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(waitingIds()).toEqual(['form1']);
+
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].resume).toEqual([
+      gateEntry('gate1', 'bob'),
+      formEntry('form1', 'ada@example.com'),
+    ]);
+  });
+
+  it('keeps the later decision when onAction settles out of order', async () => {
+    const { requests, approve, submit } = await parkOn(BOTH, {
+      onAction: async (action) => {
+        if (action.type === 'APPROVAL_GRANTED' && action.actor.id === 'slow') {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      },
+    });
+
+    approve('slow');
+    approve('bob');
+    await settle();
+    submit('ada@example.com');
+    await settle();
+    expect(requests[1].resume).toContainEqual(gateEntry('gate1', 'bob'));
+  });
+
+  it('answers every interrupt that names the same component with one decision', async () => {
+    const { requests, approve } = await parkOn([
+      { id: 'a', metadata: { componentId: 'gate1' } },
+      { id: 'b', metadata: { componentId: 'gate1' } },
+    ]);
+
+    approve('ada');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].resume).toEqual([gateEntry('a', 'ada'), gateEntry('b', 'ada')]);
+  });
+
+  it('starts the next parked set without earlier decisions', async () => {
+    const { agent, requests, waitingIds, approve, submit } = await parkOn(BOTH, {
+      runs: [[parkedOn(...BOTH)]],
+    });
+    approve('ada');
+    await settle();
+    await agent.runAgent({
+      resume: BOTH.map(({ id }) => ({ interruptId: id, status: 'cancelled' as const })),
+    });
+    expect(waitingIds()).toEqual(['gate1', 'form1']);
+
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1']);
+  });
+
+  it('drops the set when another run finishes without interrupts', async () => {
+    const { agent, waitingIds, approve } = await parkOn(BOTH);
+    approve('ada');
+    await settle();
+    await agent.runAgent({
+      resume: BOTH.map(({ id }) => ({ interruptId: id, status: 'cancelled' as const })),
+    });
+    expect(waitingIds()).toEqual([]);
+  });
+
+  it('keeps the decisions for a retry when the resumed run errors', async () => {
+    const { requests, waitingIds, approve, submit } = await parkOn(BOTH, {
+      runs: [[{ type: 'RUN_ERROR', message: 'model unavailable' }]],
+    });
+    approve('ada');
+    submit('old@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1', 'form1']);
+
+    submit('new@example.com');
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([
+      gateEntry('gate1', 'ada'),
+      formEntry('form1', 'new@example.com'),
+    ]);
+    expect(waitingIds()).toEqual([]);
+  });
+
+  it('retries a component that was matched as the last one waiting', async () => {
+    const { requests, waitingIds, approve, submit } = await parkOn(
+      [{ id: 'gate1' }, { id: 'opaque' }],
+      { runs: [[{ type: 'RUN_ERROR', message: 'model unavailable' }]] },
+    );
+    approve('ada');
+    await settle();
+    submit('old@example.com');
+    await settle();
+    expect(waitingIds()).toEqual(['gate1', 'opaque']);
+
+    submit('new@example.com');
+    await settle();
+    expect(requests[2].resume).toEqual([
+      gateEntry('gate1', 'ada'),
+      formEntry('opaque', 'new@example.com'),
+    ]);
+  });
+
+  it('surfaces a rejected resume and lists the interrupts as waiting again', async () => {
+    const { agent, waitingIds, approve, submit } = await parkOn(BOTH);
+    const listeners = process.listeners('unhandledRejection');
+    const onRejection = vi.fn();
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', onRejection);
+    try {
+      vi.spyOn(agent, 'runAgent').mockRejectedValueOnce(new Error('offline'));
+      approve('ada');
+      submit('ada@example.com');
+      await settle();
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const listener of listeners) process.on('unhandledRejection', listener);
+    }
+    expect(onRejection.mock.calls[0][0]).toEqual(new Error('offline'));
+    expect(waitingIds()).toEqual(['gate1', 'form1']);
+  });
+
+  it('drops an action taken during the resume once the run parks on a new set', async () => {
+    const { agent, requests, waitingIds, approve, submit } = await parkOn(BOTH, {
+      runs: [[parkedOn({ id: 'next' })]],
+      onAction: async (action) => {
+        if (JSON.stringify(action).includes('late@example.com')) await settle();
+      },
+    });
+    agent.subscribe({ onRunStartedEvent: () => submit('late@example.com') });
+    approve('ada');
+    submit('ada@example.com');
+    await settle();
+    await settle();
+
+    expect(waitingIds()).toEqual(['next']);
+    expect(requests).toHaveLength(2);
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
+  });
+
+  it('sends no extra request when the last component is submitted twice', async () => {
+    const { agent, requests, approve, submit } = await parkOn(BOTH);
+    approve('ada');
+    submit('ada@example.com');
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
+  });
+
+  it('drops a replaced decision that settles after the resume', async () => {
+    const { agent, requests, approve, submit } = await parkOn(BOTH, {
+      onAction: async (action) => {
+        if (JSON.stringify(action).includes('slow')) await settle();
+      },
+    });
+    approve('slow');
+    approve('bob');
+    submit('ada@example.com');
+    await settle();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].resume).toContainEqual(gateEntry('gate1', 'bob'));
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
+  });
+
+  it('accepts an answer to the next set that was given while the resume ran', async () => {
+    const { agent, requests, approve, submit } = await parkOn([{ id: 'gate1' }], {
+      runs: [[parkedOn({ id: 'form1' })]],
+      onAction: async (action) => {
+        if (action.type === 'ACTION_TRIGGERED') await settle();
+      },
+    });
+    let runs = 0;
+    agent.subscribe({
+      onRunStartedEvent: () => {
+        runs += 1;
+        if (runs === 1) submit('ada@example.com');
+      },
+    });
+    approve('ada');
+    await settle();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([formEntry('form1', 'ada@example.com')]);
+  });
+
+  it.each([
+    ['metadata', { id: 'y', metadata: { componentId: 'gate1' } }],
+    ['id', { id: 'gate1' }],
+  ])(
+    'does not let an unrelated component answer an interrupt that names another by %s',
+    async (_link, gateInterrupt) => {
+      const { requests, waitingIds, submit, bridge } = await parkOn(
+        [{ id: 'form1' }, gateInterrupt],
+        { resumeMode: 'interrupt' },
+      );
+      submit('ada@example.com');
+      await settle();
+      bridge.documents.get('m1')?.store.dispatch({
+        type: 'ACTION_TRIGGERED',
+        componentId: 'other-button',
+        actionId: 'refresh',
+        payload: {},
+      });
+      await settle();
+      expect(requests).toHaveLength(1);
+      expect(waitingIds()).toEqual([gateInterrupt.id]);
+    },
+  );
+
+  it('sends nothing after dispose', async () => {
+    const { requests, waitingIds, approve, submit, bridge } = await parkOn(BOTH);
+    approve('ada');
+    await settle();
+    bridge.dispose();
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(waitingIds()).toEqual([]);
   });
 });
