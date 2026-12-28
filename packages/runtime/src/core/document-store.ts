@@ -196,7 +196,7 @@ export function createDocumentStore(
     }
     if (state.bindings[slot.field] === current) delete state.bindings[slot.field];
     dataManager.onBindingsChanged(state.bindings);
-    if (!disposed) handlers?.stateChanged(comp);
+    handlers?.stateChanged(comp);
   }
 
   function unregisterComponentDataSlots(id: string) {
@@ -249,9 +249,7 @@ export function createDocumentStore(
         policy: { enforce: (action) => policy.enforce(action) },
         getState: () => state.bindings,
         resolveBinding: (expr) => resolveValue(expr, state.bindings),
-        dispatch: (action, chain) => {
-          if (!disposed) applyAction(action, chain);
-        },
+        dispatch: applyAction,
         onError: options.onHandlerError,
       })
     : undefined;
@@ -263,16 +261,16 @@ export function createDocumentStore(
   }
 
   function addComponent(comp: MdmaBlock['component'], base: ComponentState) {
-    const compState = handlers && !disposed ? handlers.initialize(comp, base) : base;
+    const compState = handlers ? handlers.initialize(comp, base) : base;
     const handlerValues = Object.fromEntries(
       Object.entries(compState.values).filter(([key]) => !(key in base.values)),
     );
     applyInitialState(compState, handlerValues);
     state.components.set(comp.id, compState);
+    trackForHandlers(comp, compState);
     for (const [field, value] of Object.entries(handlerValues)) {
       sensitivity.markCopy(comp.id, field, value);
     }
-    trackForHandlers(comp, compState);
     syncComponentDataSlots(comp);
   }
 
@@ -474,7 +472,7 @@ export function createDocumentStore(
     chain?: HandlerChain,
   ) {
     const comp = state.components.get(action.componentId);
-    if (!handlers || disposed || !comp || !previous) return;
+    if (!handlers || !comp || !previous) return;
     if (action.type === 'ACTION_TRIGGERED') {
       handlers.actionTriggered(action, chain);
       return;
@@ -638,6 +636,7 @@ export function createDocumentStore(
 
     dispose() {
       disposed = true;
+      handlers?.dispose();
       listeners.clear();
       dataManager.dispose();
       optionSlots.clear();

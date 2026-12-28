@@ -5,6 +5,8 @@ import { hashValue } from './hash.js';
 /** Shorter values match only as whole words: as part of a word they would match almost anything. */
 const MIN_EMBEDDED_LENGTH = 4;
 
+const ALPHANUMERIC = /[\p{L}\p{N}]/u;
+
 /** Names and references of core components. Everything else in a sensitive component is content. */
 const STRUCTURE: Record<string, { keys?: string[]; list?: string; entryKeys?: string[] }> = {
   form: { list: 'fields', entryKeys: ['name', 'type'] },
@@ -33,6 +35,8 @@ export class SensitivityTracker {
   private readonly values = new Set<string>();
   /** What to look for inside other text: each value as typed, JSON-escaped and URL-encoded. */
   private readonly fragments = new Set<string>();
+  /** The same for values too short to be looked for inside a word. */
+  private readonly words = new Set<string>();
 
   trackComponent(component: MdmaBlock['component']): void {
     if (component.sensitive) this.components.add(component.id);
@@ -40,7 +44,7 @@ export class SensitivityTracker {
       for (const field of component.fields) {
         if (!field.sensitive) continue;
         this.fields.add(field.name);
-        this.collect(field.options, true);
+        this.collect([field.options, field.defaultValue], true);
       }
     } else if (component.type === 'table') {
       for (const column of component.columns) {
@@ -157,7 +161,9 @@ export class SensitivityTracker {
   private isSensitiveText(text: string): boolean {
     const candidate = text.trim().toLowerCase();
     if (this.values.has(candidate)) return true;
-    if (candidate.split(/[^\p{L}\p{N}]+/u).some((word) => this.values.has(word))) return true;
+    for (const word of this.words) {
+      if (includesWord(candidate, word)) return true;
+    }
     for (const fragment of this.fragments) {
       if (candidate.includes(fragment)) return true;
     }
@@ -175,9 +181,9 @@ export class SensitivityTracker {
     const value = text.toLowerCase();
     if (this.values.has(value)) return;
     this.values.add(value);
-    if (text.length < MIN_EMBEDDED_LENGTH) return;
+    const target = text.length < MIN_EMBEDDED_LENGTH ? this.words : this.fragments;
     for (const variant of [text, JSON.stringify(text).slice(1, -1), ...urlEncodings(text)]) {
-      this.fragments.add(variant.toLowerCase());
+      target.add(variant.toLowerCase());
     }
   }
 
@@ -227,6 +233,18 @@ export class SensitivityTracker {
       this.collect(item, sensitive || this.fields.has(key), seen);
     }
   }
+}
+
+function includesWord(text: string, word: string): boolean {
+  const isInsideWord = (edge: string, neighbour: string) =>
+    ALPHANUMERIC.test(edge) && ALPHANUMERIC.test(neighbour);
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    const end = at + word.length;
+    const startsInside = isInsideWord(word.charAt(0), text.charAt(at - 1));
+    const endsInside = isInsideWord(word.charAt(word.length - 1), text.charAt(end));
+    if (!startsInside && !endsInside) return true;
+  }
+  return false;
 }
 
 function copyKey(componentId: string, field: string): string {

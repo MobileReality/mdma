@@ -73,9 +73,14 @@ export class HandlerRunner {
   private initializing = 0;
   private running: HookRun | undefined;
   private inListener = false;
+  private disposed = false;
   private deferred: Array<() => void> = [];
 
   constructor(private readonly options: HandlerRunnerOptions) {}
+
+  dispose(): void {
+    this.disposed = true;
+  }
 
   /** While a hook runs, a direct `store.dispatch` counts towards the limits of that hook. */
   dispatch(action: StoreAction): void {
@@ -133,7 +138,7 @@ export class HandlerRunner {
   initialize(component: MdmaComponent, base: ComponentState): ComponentState {
     const target = this.find(component);
     const initialize = target?.handler.initialize;
-    if (!target || !initialize) return base;
+    if (this.disposed || !target || !initialize) return base;
 
     let state: ComponentState | undefined;
     const run: HookRun = {
@@ -167,7 +172,9 @@ export class HandlerRunner {
     const { componentId, actionId, payload } = action;
     const handling = chain?.handling;
     // handlers forward the action they are handling to the event bus this way
-    if (handling?.componentId === componentId && handling.actionId === actionId) return;
+    const isForwarded =
+      chain?.byHandler && handling?.componentId === componentId && handling.actionId === actionId;
+    if (isForwarded) return;
     this.runHook(
       componentId,
       'onAction',
@@ -200,7 +207,7 @@ export class HandlerRunner {
   ): void {
     const component = this.components.get(componentId);
     const handler = component && this.find(component)?.handler;
-    if (!handler?.[hook]) return;
+    if (this.disposed || !handler?.[hook]) return;
     const run: HookRun = { componentId, handler, hook, chain, handling };
     const { depth, budget } = chain;
     if (depth > MAX_CHAIN_DEPTH || budget.used > MAX_CHAIN_ACTIONS) {
@@ -230,12 +237,17 @@ export class HandlerRunner {
       policy,
       getState,
       resolveBinding,
-      dispatch: (action) => this.dispatchFrom(run, action, true),
+      dispatch: (action) => {
+        if (!this.disposed) this.dispatchFrom(run, action, true);
+      },
     };
   }
 
   private dispatchFrom(run: HookRun, action: StoreAction, byHandler: boolean): void {
-    const { depth, budget } = run.chain;
+    // a handler may keep the ctx of an earlier hook and use it in a deeper one
+    const { running } = this;
+    const source = running && running.chain.depth > run.chain.depth ? running : run;
+    const { depth, budget } = source.chain;
     const send = () => {
       if (budget.used === 0) {
         // work spread over time (a ticking timer) may go on; only a burst counts against the limit
@@ -249,7 +261,7 @@ export class HandlerRunner {
         depth: depth + 1,
         budget,
         byHandler,
-        handling: run.handling,
+        handling: source.handling,
       });
     };
     if (this.initializing > 0) this.deferred.push(() => this.guard(run, send));

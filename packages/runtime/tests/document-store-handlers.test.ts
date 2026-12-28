@@ -561,6 +561,39 @@ describe('handlers that dispatch', () => {
     expect(errors).toEqual([]);
   });
 
+  it('ends the chain when a handler keeps the ctx of an earlier hook', () => {
+    let saved: AttachableContext | undefined;
+    const { store, errors } = storeWith(makeAst(form('f', { name: 'n' })), [
+      handler('form', {
+        initialize: (ctx) => {
+          saved = ctx;
+          return initialized({});
+        },
+        onStateChange: (ctx, state) => saved?.dispatch(count(ctx, state)),
+      }),
+    ]);
+
+    store.dispatch(setField('f', 'n', 0));
+
+    expect(store.getComponentState('f')?.values.n).toBe(CHAIN_LIMIT + 1);
+    expect(errors.map((e) => (e.error as Error).name)).toEqual(['HandlerChainLimitError']);
+  });
+
+  it('hands a subscriber action to onAction even while the same action is handled', () => {
+    const onAction = vi.fn((ctx: AttachableContext) => {
+      ctx.dispatch(setField('my-button', 'x', 1));
+    });
+    const { store } = storeWith(makeAst(button), [handler('button', { onAction })]);
+    let repeats = 1;
+    store.getEventBus().on('FIELD_CHANGED', () => {
+      if (repeats-- > 0) store.dispatch(click);
+    });
+
+    store.dispatch(click);
+
+    expect(onAction).toHaveBeenCalledTimes(2);
+  });
+
   it('starts a new chain for every host action', () => {
     const { store, errors } = storeWith(makeAst(button), [
       handler('button', {
@@ -618,7 +651,7 @@ describe('handlers that dispatch', () => {
     expect(seen).toEqual([1, 2]);
   });
 
-  it('runs no hook after dispose', () => {
+  it('runs no hook after dispose, but still applies host actions', () => {
     const hook = vi.fn();
     const { store } = storeWith(makeAst(button), [
       handler('button', { onAction: hook, onStateChange: hook }),
@@ -631,6 +664,8 @@ describe('handlers that dispatch', () => {
     store.updateAst(makeAst(button, { id: 'c', type: 'callout', content: 'x' }));
 
     expect(hook).not.toHaveBeenCalled();
+    expect(store.getComponentState('my-button')?.values).toEqual({ x: 1 });
+    expect(store.getEventLog().size()).toBe(2);
   });
 
   it('ignores a late dispatch after dispose', async () => {
@@ -887,6 +922,43 @@ describe('audit log of handler actions', () => {
       hashValue('Hepatitis'),
       'ok',
     ]);
+  });
+
+  it.each(['A+', 'O-', '4/5', '-1'])('redacts the short value %s inside other text', (value) => {
+    const { store } = storeWith(makeAst(contact, button), [
+      handler('button', {
+        onAction: (ctx) => ctx.dispatch({ ...click, payload: `value: ${value} end` }),
+      }),
+    ]);
+    store.dispatch(setField('f', 'email', value));
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries()[2].payload.payload).toMatch(/^redacted:/);
+  });
+
+  it('redacts the default of a sensitive field that initialize copies', () => {
+    const ast = makeAst(
+      form('f', { name: 'ssn', sensitive: true, defaultValue: secret }, { name: 'contact' }),
+      button,
+    );
+    const { store } = storeWith(
+      ast,
+      [
+        handler('form', {
+          initialize: (ctx) => {
+            ctx.dispatch({ ...click, payload: { copy: secret } });
+            return initialized({ contact: secret });
+          },
+        }),
+      ],
+      { initialState: { f: { ssn: 'other' } } },
+    );
+
+    store.dispatch(setField('f', 'contact', secret));
+
+    expect(store.getEventLog().size()).toBe(2);
+    expect(logged(store)).not.toContain(secret);
   });
 
   it('redacts a short value inside other text as a word only', () => {
