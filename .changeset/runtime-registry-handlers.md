@@ -1,6 +1,7 @@
 ---
 '@mobile-reality/mdma-runtime': minor
 '@mobile-reality/mdma-attachables-core': patch
+'@mobile-reality/mdma-agui': patch
 ---
 
 `createDocumentStore(ast, { registry })` now runs the registered handlers. Until now the option was accepted and ignored.
@@ -15,3 +16,5 @@ Custom handlers that never ran start running with this release. Check that their
 If you already pass a registry with the core handlers, component values gain their initial entries: `status` and `approvals` on approval gates, `status` and `lastResult` on webhooks, `dismissed` on callouts, the sort and page fields on tables, and one entry per tasklist item. Tasklist items with `checked: true` now start checked, unless the block was still streaming when it first parsed.
 
 `formHandler.initialize` leaves fields without a `defaultValue` out of `values`, as the store does, instead of returning `''` or `false`.
+
+`@mobile-reality/mdma-agui` applies shared state from the agent also when it equals the initial value of a core handler. Upgrade it together with the runtime: an older version leaves such fields without a binding and a log entry.

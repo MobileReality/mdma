@@ -1000,6 +1000,43 @@ describe('audit log of handler actions', () => {
     expect(logged(store)).not.toContain('new@x.pl');
   });
 
+  it('keeps redacting a field a handler copied a sensitive file into', () => {
+    const file = new File(['x'], 'hiv-results.pdf');
+    const { store } = storeWith(
+      makeAst(
+        form('f', { name: 'doc', type: 'file', sensitive: true }),
+        form('g', { name: 'att', type: 'file' }),
+        button,
+      ),
+      [
+        handler('button', {
+          onAction: (ctx) => ctx.dispatch(setField('g', 'att', ctx.getState().doc)),
+        }),
+      ],
+    );
+    store.dispatch(setField('f', 'doc', [file]));
+    store.dispatch(click);
+
+    store.dispatch(setField('g', 'att', [file, new File(['y'], 'holiday.png')]));
+
+    expect(store.getEventLog().size()).toBe(4);
+    expect(logged(store)).not.toContain('hiv-results');
+  });
+
+  it('does not take a short number for a copy', () => {
+    const { store } = storeWith(
+      makeAst(form('f', { name: 'n', sensitive: true, defaultValue: 0 }), button),
+      [handler('button', { initialize: () => initialized({ page: 0 }) })],
+    );
+
+    store.dispatch(setField('my-button', 'page', 2));
+
+    expect(store.getEventLog().entries()[0]).toMatchObject({
+      redacted: false,
+      payload: { value: 2 },
+    });
+  });
+
   it('logs an approval by a subscriber as a host action, also inside a hook', () => {
     const { store } = storeWith(
       makeAst(contact, button, { id: 'gate', type: 'approval-gate', title: 'T' }),

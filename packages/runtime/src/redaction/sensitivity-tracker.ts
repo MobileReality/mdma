@@ -148,9 +148,10 @@ export class SensitivityTracker {
   }
 
   private contains(value: unknown, seen = new Set<unknown>()): boolean {
-    if (typeof value === 'string' || typeof value === 'number') {
-      return this.isSensitiveText(String(value));
-    }
+    // a counter or a page number equals a short sensitive number by chance
+    if (typeof value === 'number' && String(value).length < MIN_EMBEDDED_LENGTH) return false;
+    const texts = textsOf(value);
+    if (texts) return texts.some((text) => this.isSensitiveText(text));
     if (typeof value !== 'object' || value === null || seen.has(value)) return false;
     seen.add(value);
     return Object.entries(value).some(
@@ -210,29 +211,32 @@ export class SensitivityTracker {
     sensitive: boolean,
     seen = { sensitive: new Set<unknown>(), other: new Set<unknown>() },
   ): void {
-    if (typeof value === 'string' || typeof value === 'number') {
-      const text = String(value).trim();
-      if (sensitive && text) this.addValue(text);
+    const texts = textsOf(value);
+    if (texts) {
+      for (const text of texts) {
+        if (sensitive && text.trim()) this.addValue(text.trim());
+      }
       return;
     }
     const visited = sensitive ? seen.sensitive : seen.other;
     if (typeof value !== 'object' || value === null || visited.has(value)) return;
     visited.add(value);
-    if (value instanceof Date) {
-      if (!Number.isNaN(value.getTime())) {
-        const iso = value.toISOString();
-        this.collect([iso, iso.slice(0, 10)], sensitive);
-      }
-      return;
-    }
-    if (typeof File !== 'undefined' && value instanceof File) {
-      this.collect(value.name, sensitive);
-      return;
-    }
     for (const [key, item] of Object.entries(value)) {
       this.collect(item, sensitive || this.fields.has(key), seen);
     }
   }
+}
+
+/** The readable texts of a leaf value; undefined for objects and lists, which hold leaves. */
+function textsOf(value: unknown): string[] | undefined {
+  if (typeof value === 'string' || typeof value === 'number') return [String(value)];
+  if (typeof File !== 'undefined' && value instanceof File) return [value.name];
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return [];
+    const iso = value.toISOString();
+    return [iso, iso.slice(0, 10)];
+  }
+  return undefined;
 }
 
 function includesWord(text: string, word: string): boolean {

@@ -50,7 +50,8 @@ interface HookRun {
   handling?: TriggeredAction;
 }
 
-class HandlerChainLimitError extends Error {
+/** Passed to `onHandlerError` when handlers keep triggering each other. */
+export class HandlerChainLimitError extends Error {
   constructor() {
     super(
       `Handlers keep triggering each other (limit: ${MAX_CHAIN_DEPTH} actions in a row, ${MAX_CHAIN_ACTIONS} in total); further actions are applied without calling handlers`,
