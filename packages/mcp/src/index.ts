@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { DataSourceDescriptorSchema } from '@mobile-reality/mdma-spec';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -9,10 +10,12 @@ import { listPackages } from './tools/list-packages.js';
 import { listPromptVariants } from './tools/list-prompt-variants.js';
 import { validatePrompt } from './tools/validate-prompt.js';
 
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
+
 export function createMdmaMcpServer(): McpServer {
   const server = new McpServer({
     name: 'mdma-mcp',
-    version: '0.3.1',
+    version,
   });
 
   server.tool(

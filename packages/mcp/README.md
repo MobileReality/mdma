@@ -46,7 +46,6 @@ Use this checklist every time you publish a new version (`0.2.4 → 0.2.5`, etc.
 ### 1. Bump + test
 
 - [ ] Update `version` in [package.json](package.json).
-- [ ] Update `version` string in [src/index.ts](src/index.ts) (the `McpServer({ version: ... })` call).
 - [ ] Update top-level `version` **and** `packages[0].version` in [server.json](server.json).
 - [ ] Update top-level `version` **and** `packages[0].version` in [manifest.json](manifest.json).
 - [ ] Add a changeset: `pnpm changeset` at repo root.
