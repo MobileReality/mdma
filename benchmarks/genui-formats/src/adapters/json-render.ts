@@ -174,7 +174,23 @@ export const jsonRenderAdapter: FormatAdapter = {
     }
 
     // Primary gate: their runtime spec validator — "would this render?"
-    const runtime = validateSpec(spec as never);
+    // A malformed element (e.g. `children` as a string) makes validateSpec
+    // throw; their renderer would fail the same way, so it counts as invalid.
+    let runtime: ReturnType<typeof validateSpec>;
+    try {
+      runtime = validateSpec(spec as never);
+    } catch (err) {
+      issues.push({
+        kind: 'schema-error',
+        message: `validateSpec threw: ${err instanceof Error ? err.message : String(err)}`,
+      });
+      return {
+        ok: false,
+        issues,
+        shape: shapeOf(spec),
+        componentCount: Object.keys(spec.elements).length,
+      };
+    }
     if (!runtime.valid) {
       for (const issue of (runtime.issues ?? []).slice(0, 8)) {
         const i = issue as { message?: string; path?: string };

@@ -90,6 +90,19 @@ EVAL_PROVIDER=openrouter:meta-llama/llama-3.3-70b-instruct pnpm eval
 
 Add `OPENROUTER_API_KEY=...` to `evals/.env` alongside `OPENAI_API_KEY` to enable the OpenRouter route. You can also pin a default provider in `evals/.env` (e.g. `EVAL_PROVIDER=openrouter:anthropic/claude-sonnet-4`); inline `EVAL_PROVIDER=... pnpm eval` still overrides it for one-off runs.
 
+### Models behind another OpenAI-compatible endpoint
+
+For a model that OpenRouter does not carry, point the `openai:` provider at the endpoint and use the model's Hugging Face id. The variant selector reads the vendor segment of the id, so `speakleash/...` picks the `speakleash/bielik` prompt. This is how the Bielik rows in the prompt matrix were measured, through PLGrid's LLM Lab:
+
+```bash
+OPENAI_BASE_URL=https://llmlab.plgrid.pl/api/v1 \
+OPENAI_API_KEY=<your PLGrid LLM Lab key> \
+EVAL_PROVIDER=openai:chat:speakleash/Bielik-11B-v3.2-Instruct \
+pnpm eval:author
+```
+
+`eval:author` runs the four suites behind the `MDMA_AUTHOR` matrix columns: one-shot (`pnpm eval`), one-shot custom (`eval:custom`), conversation (`eval:conversation`) and specific flow (`eval:flows`). Set these variables only for the run: `OPENAI_BASE_URL` sends every `openai:` provider to that endpoint.
+
 ## Adding a New Component Type
 
 ### 1. Define the schema in `@mobile-reality/mdma-spec`

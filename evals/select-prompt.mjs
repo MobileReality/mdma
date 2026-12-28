@@ -5,7 +5,10 @@
  *
  * Convention:
  *   - <family> is the openrouter vendor segment (e.g. "anthropic", "google",
- *     "meta-llama") or the literal "openai" for `openai:*` providers.
+ *     "meta-llama") or the literal "openai" for `openai:*` providers. An
+ *     `openai:*` provider whose model id has a vendor segment (a Hugging Face
+ *     id served by an OpenAI-compatible endpoint, e.g.
+ *     `openai:chat:speakleash/Bielik-11B-v3.0-Instruct`) uses that segment.
  *   - <model>.ts is matched by substring against the actual model id, so
  *     `anthropic/haiku.ts` matches `claude-haiku-4-5`, `claude-3.5-haiku`, etc.
  *   - The variant must export `<EXPORT_PREFIX>_<MODEL>` where <MODEL> is the
@@ -51,6 +54,10 @@ function parseProvider(provider) {
     let rest = provider.slice('openai:'.length);
     if (rest.startsWith('chat:')) rest = rest.slice('chat:'.length);
     else if (rest.startsWith('completion:')) rest = rest.slice('completion:'.length);
+    // OpenAI-compatible endpoints serving Hugging Face ids
+    // (`openai:chat:speakleash/Bielik-11B-v3.0-Instruct`) take the vendor segment as family.
+    const slash = rest.indexOf('/');
+    if (slash !== -1) return { family: rest.slice(0, slash), model: rest.slice(slash + 1) };
     return { family: 'openai', model: rest };
   }
   return null;

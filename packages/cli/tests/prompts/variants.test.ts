@@ -1,6 +1,6 @@
 import { validate } from '@mobile-reality/mdma-validator';
 import { describe, expect, it } from 'vitest';
-import { selectMasterPrompt } from '../../../../evals/select-prompt.mjs';
+import { selectAuthorPrompt, selectMasterPrompt } from '../../../../evals/select-prompt.mjs';
 import { MASTER_PROMPT_HAIKU } from '../../src/prompts/anthropic/haiku.js';
 import { MASTER_PROMPT_OPUS } from '../../src/prompts/anthropic/opus.js';
 import { MASTER_PROMPT_SONNET_5_5 } from '../../src/prompts/anthropic/sonnet-5.5.js';
@@ -135,5 +135,21 @@ describe('selectMasterPrompt routing', () => {
     ]) {
       expect(await route(provider)).toMatch(/^default/);
     }
+  });
+});
+
+describe('selectAuthorPrompt routing', () => {
+  const route = async (provider: string) => (await selectAuthorPrompt(provider)).source;
+
+  it('routes Hugging Face ids behind openai: providers by their vendor segment', async () => {
+    expect(await route('openai:chat:speakleash/Bielik-11B-v3.1-Instruct')).toBe(
+      'speakleash/bielik',
+    );
+    expect(await route('openrouter:speakleash/Bielik-11B-v3.1-Instruct')).toBe('speakleash/bielik');
+  });
+
+  it('keeps plain OpenAI ids on the openai family', async () => {
+    expect(await route('openai:gpt-4.1-mini')).toBe('openai/gpt-4.1-mini');
+    expect(await route('openai:chat:gpt-4.1-mini')).toBe('openai/gpt-4.1-mini');
   });
 });

@@ -1,11 +1,9 @@
 /** Print validation issues for stored generations. Usage: pnpm tsx src/inspect.ts [format] [scenario-substring] */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ADAPTER_BY_ID, type FormatAdapter } from './adapters/index.js';
+import { LEDGER } from './paths.js';
 import type { GenerationRecord } from './run.js';
 
-const LEDGER = join(dirname(fileURLToPath(import.meta.url)), '..', 'results', 'generations.jsonl');
 const [fmt, scen] = process.argv.slice(2);
 if (!existsSync(LEDGER)) throw new Error('no ledger');
 

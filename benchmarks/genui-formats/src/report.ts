@@ -1,18 +1,14 @@
 /**
- * Renders results/results.json into results/REPORT.md.
+ * Renders results/results.json into results/REPORT.md (both under
+ * BENCH_RESULTS_DIR instead, when it is set).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ADAPTERS } from './adapters/index.js';
 import { MODELS, RUNGS } from './models.js';
+import { REPORT_MD as OUT, RESULTS_JSON as RESULTS } from './paths.js';
 import { EXCLUDED_ASYMMETRIC, FAMILIES } from './scenarios.js';
 import type { Aggregate, Results } from './score.js';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RESULTS = join(ROOT, 'results', 'results.json');
-const OUT = join(ROOT, 'results', 'REPORT.md');
 
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
@@ -71,6 +67,11 @@ function main(): void {
   const modelsRun = MODELS.filter(
     (m) => results.aggregates.some((a) => a.model === m.id) && isComplete(m.id),
   );
+  if (!modelsRun.length)
+    throw new Error(
+      `no model in ${RESULTS} qualifies for the report. It covers only non-opt-in models with a complete sweep of every format.`,
+    );
+
   const completeIds = new Set(modelsRun.map((m) => m.id));
   results.aggregates = results.aggregates.filter((a) => completeIds.has(a.model));
   results.cells = results.cells.filter((c) => completeIds.has(c.model));
