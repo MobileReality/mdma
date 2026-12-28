@@ -196,11 +196,39 @@ onExpire: escalate-ticket
 
 1. **Parse time** -- The parser validates the YAML block against the schema (from `componentSchemaRegistry` or `customSchemas`). Invalid blocks produce lint errors.
 
-2. **Store initialization** -- When `createDocumentStore` processes the AST, it calls `handler.initialize(ctx, props)` for each component to create the initial `ComponentState`.
+2. **Store initialization** -- `createDocumentStore(ast, { registry })` calls `handler.initialize(ctx, props)` for each component and uses the returned `ComponentState` as its initial state. `updateAst` does the same for each component it adds, and leaves the state of existing components alone.
 
-3. **Action dispatch** -- When `store.dispatch()` is called with an action targeting this component, the handler's `onAction` method is invoked.
+3. **Action dispatch** -- When an `ACTION_TRIGGERED` action targets the component, the handler's `onAction(ctx, actionId, payload)` runs. Other action types carry no action ID and do not reach `onAction`; to observe them, subscribe to `store.getEventBus()`.
 
-4. **State change** -- When the component's state changes (from any action), `onStateChange` is called if implemented.
+4. **State change** -- After the component's values change (from any action, or because a data source no longer offers the selected option), `onStateChange(ctx, newState)` runs with a copy of the new state. An action that leaves the values as they were does not trigger it.
+
+A `type: custom` block uses the handler registered under its `name`, and `initialize` receives the block's `props`. Every other block uses the handler registered under its `type`, and `initialize` receives the whole component.
+
+### What `initialize` can set
+
+- Values are layered: `initialState` passed to the store wins over defaults written in the document, which win over the values from `initialize`.
+- `id` and `type` always come from the document. A handler can hide or disable a component, but cannot undo `visible: false` or `disabled: true` from the document.
+- Initial values are component state, not bindings. `{{sla-timer.remaining}}` resolves only after a `FIELD_CHANGED` sets `remaining`.
+- Actions dispatched inside `initialize` are applied once all components of the document exist.
+- While a reply is streaming, `initialize` runs on the first version of the block that parses, so its props may still be incomplete. It does not run again when the rest arrives.
+
+### Errors and nested dispatches
+
+- **A handler that throws or rejects** does not undo or block anything: the action stays applied and logged, and subscribers are notified. If `initialize` fails, the component starts with the state it would have without a handler. Pass `onHandlerError` to receive the error (this includes a `PolicyViolationError` from `ctx.policy.enforce`). Without it, the store writes a `console.error` that names the component and the hook, and leaves out the message because it could quote user input.
+
+  ```typescript
+  const store = createDocumentStore(ast, {
+    registry,
+    onHandlerError: ({ componentId, hook, error }) => report(componentId, hook, error),
+  });
+  ```
+
+- **A handler that dispatches** sees the update applied as soon as `ctx.dispatch` returns. If handlers keep triggering each other, the chain ends after 10 actions: the next action is still applied, but no handler runs for it, and `onHandlerError` receives a `HandlerChainLimitError`. The chain continues across `await` and timers, so for repeated work dispatch from one loop or `setInterval` instead of letting each action trigger the next.
+- **After `store.dispose()`** no hook runs, and `ctx.dispatch` does nothing.
+
+### Audit log
+
+Actions dispatched by a handler are logged like any other. Before logging, the store redacts sensitive fields at any depth, and any text that contains a value from a sensitive field or component, even if the handler put it under another key.
 
 ## The AttachableContext
 

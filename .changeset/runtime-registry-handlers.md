@@ -1,0 +1,15 @@
+---
+'@mobile-reality/mdma-runtime': minor
+'@mobile-reality/mdma-attachables-core': patch
+---
+
+`createDocumentStore(ast, { registry })` now runs the registered handlers. Until now the option was accepted and ignored.
+
+- `initialize` provides the initial state of a component, at creation and when `updateAst` adds one. `initialState` and defaults from the document win over it, a handler cannot undo `visible: false` or `disabled: true`, and its values are not written to bindings.
+- `onAction` runs for `ACTION_TRIGGERED`, and `onStateChange` runs after the values of the component change. For a `custom` block, the handler registered under its `name` is used.
+- A handler that throws or rejects never loses the store update. The new `onHandlerError` option receives the error; without it, `console.error` names the component and the hook. Chains of actions that handlers dispatch end after 10.
+- Sensitive values that a handler copies into an action are redacted in the event log. In a store with a registry, an action on a `sensitive: true` component is logged redacted instead of throwing.
+
+If you already pass a registry with the core handlers, component values gain their initial entries: `status` and `approvals` on approval gates, `status` and `lastResult` on webhooks, `dismissed` on callouts, the sort and page fields on tables, and one entry per tasklist item. Tasklist items with `checked: true` now start checked.
+
+`formHandler.initialize` leaves fields without a `defaultValue` out of `values`, as the store does, instead of returning `''` or `false`.
