@@ -1,0 +1,69 @@
+import type { AguiInterrupt } from './types.js';
+
+interface Decision {
+  componentId: string | undefined;
+  payload: unknown;
+  order: number;
+}
+
+/** The interrupts one run parked on, with the user decisions collected for them so far. */
+export interface ParkedInterrupts {
+  readonly all: readonly AguiInterrupt[];
+  /** The interrupts to show as still waiting for the user. */
+  waiting: readonly AguiInterrupt[];
+  readonly decisions: Map<string, Decision>;
+}
+
+export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInterrupts {
+  return { all: interrupts, waiting: interrupts, decisions: new Map() };
+}
+
+/**
+ * Find the parked interrupts a component's decision answers. Prefers an explicit
+ * `metadata.componentId`, then an `id` equal to the component id (the simplest BE convention), then
+ * whatever the component answered before, and finally the lone interrupt still waiting. Answered
+ * interrupts stay matchable so that a changed decision replaces the earlier one instead of
+ * reaching that last fallback.
+ */
+export function matchInterrupts(
+  parked: ParkedInterrupts,
+  componentId: string | undefined,
+): readonly AguiInterrupt[] {
+  if (componentId) {
+    const byMeta = parked.all.filter((i) => i.metadata?.componentId === componentId);
+    if (byMeta.length > 0) return byMeta;
+    const byId = parked.all.filter((i) => i.id === componentId);
+    if (byId.length > 0) return byId;
+    const answered = parked.all.filter(
+      (i) => parked.decisions.get(i.id)?.componentId === componentId,
+    );
+    if (answered.length > 0) return answered;
+  }
+  return parked.waiting.length === 1 ? parked.waiting : [];
+}
+
+export function recordDecision(
+  parked: ParkedInterrupts,
+  interrupts: readonly AguiInterrupt[],
+  decision: Decision,
+): void {
+  for (const { id } of interrupts) {
+    const earlier = parked.decisions.get(id);
+    // An async `onAction` can settle out of order; the user's latest action still wins.
+    if (!earlier || earlier.order < decision.order) parked.decisions.set(id, decision);
+  }
+  parked.waiting = parked.waiting.filter((i) => !interrupts.includes(i));
+}
+
+export function isFullyAnswered(parked: ParkedInterrupts): boolean {
+  return parked.all.every((i) => parked.decisions.has(i.id));
+}
+
+/** One entry per interrupt. A denial is `resolved` too: `cancelled` would say nobody decided. */
+export function resumeEntries(parked: ParkedInterrupts) {
+  return parked.all.map(({ id }) => ({
+    interruptId: id,
+    status: 'resolved' as const,
+    payload: parked.decisions.get(id)?.payload,
+  }));
+}

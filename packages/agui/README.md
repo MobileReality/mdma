@@ -157,6 +157,23 @@ exposes the pending set as `bridge.interrupts` and fires `onInterrupt`. Answerin
 interrupt refers to resolves **that** interrupt with `runAgent({ resume })`, so the parked run
 continues with its state intact instead of starting a fresh turn.
 
+AG-UI accepts a resume only when it covers every pending interrupt. When a run parks on several, the
+bridge keeps each decision until all of them have one, then sends them together in a single
+`runAgent({ resume })`:
+
+- `bridge.interrupts` and `onInterrupt` list only the interrupts still waiting for the user.
+- Until the resume goes out, acting on an answered component again replaces its earlier decision.
+- When several interrupts name the same component, one decision answers all of them.
+- Decisions belong to one parked set. They are dropped when a run finishes, with or without new
+  interrupts, and on `dispose()`.
+- An interrupt that no component can answer keeps the whole set waiting. The bridge never cancels it
+  for you.
+
+If the resume fails (a rejected call, a `RUN_ERROR`, or an abort), the bridge keeps the decisions and
+lists every interrupt as waiting again. Acting on any one of the components sends the whole set once
+more, with that component's new decision. The React approval gate hides its buttons once answered, so
+if a set holds only gates, offer a retry that dispatches the decision to the document `store` again.
+
 `resumeMode` controls how a user decision resumes the run:
 
 | Mode | Behavior |
