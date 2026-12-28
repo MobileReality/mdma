@@ -1,5 +1,12 @@
 # @mobile-reality/mdma-genui-format-benchmark
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [741ba1a]
+  - @mobile-reality/mdma-prompt-pack@0.8.0
+
 ## 0.0.2
 
 ### Patch Changes

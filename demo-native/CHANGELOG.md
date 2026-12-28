@@ -1,5 +1,15 @@
 # @mobile-reality/mdma-demo-native
 
+## 0.0.9
+
+### Patch Changes
+
+- Updated dependencies [9632bd9]
+- Updated dependencies [7282559]
+- Updated dependencies [741ba1a]
+  - @mobile-reality/mdma-agui@0.4.0
+  - @mobile-reality/mdma-prompt-pack@0.8.0
+
 ## 0.0.8
 
 ### Patch Changes

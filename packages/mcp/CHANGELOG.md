@@ -1,5 +1,13 @@
 # @mobile-reality/mdma-mcp
 
+## 0.3.3
+
+### Patch Changes
+
+- 90c5d6d: Report the installed package version as `serverInfo.version` instead of a hardcoded one that lagged behind releases.
+- Updated dependencies [741ba1a]
+  - @mobile-reality/mdma-prompt-pack@0.8.0
+
 ## 0.3.2
 
 ### Patch Changes
