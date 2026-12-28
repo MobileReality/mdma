@@ -7,7 +7,7 @@
 
 | Step | Title | Status | Commit |
 | ---- | ----- | ------ | ------ |
-| 1 | Failing real-agent tests, routing fix, README | todo | |
+| 1 | Failing real-agent tests, routing fix, README | done | this commit |
 
 ## Validation
 

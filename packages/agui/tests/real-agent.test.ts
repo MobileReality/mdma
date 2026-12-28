@@ -92,7 +92,7 @@ async function parkOn(
   const bridge = createMdmaAgentBridge(agent, options);
   await agent.runAgent();
   await bridge.flush();
-  const store = bridge.documents.get('m1')!.store;
+  const { store } = bridge.documents.get('m1')!;
   return {
     agent,
     requests,
@@ -104,8 +104,8 @@ async function parkOn(
         componentId: 'gate1',
         actor: { id: actor },
       }),
-    submit: (email: string) =>
-      store.dispatch({
+    submit: (email: string, messageId?: string) =>
+      (messageId ? bridge.documents.get(messageId)!.store : store).dispatch({
         type: 'ACTION_TRIGGERED',
         componentId: 'form1',
         actionId: 'submit-form1',
@@ -719,6 +719,179 @@ describe('an action taken while a resume is in flight', () => {
     expect(requests).toHaveLength(3);
     closeResponse();
     await settle();
+  });
+});
+
+describe('an action that outlives the interrupts it was taken against', () => {
+  const GATE = { id: 'gate1' };
+  const UNNAMED = { id: 'delete-prod-db' };
+
+  /** `onAction` that holds back the actions containing `slow` until the test lets them go. */
+  function slowActions() {
+    const { paused, resume: letGo } = pause();
+    const onAction: MdmaAgentBridgeOptions['onAction'] = async (action) => {
+      if (JSON.stringify(action).includes('slow')) await paused;
+    };
+    return { onAction, letGo };
+  }
+
+  /** Park on `gate1`, answer it, and stop the resumed run once it has streamed document `m2`. */
+  async function holdFor(
+    next: { id: string; [field: string]: unknown }[],
+    { runs = [], ...options }: MdmaAgentBridgeOptions & { runs?: RunStep[][] } = {},
+  ) {
+    const { paused, resume: finishRun } = pause();
+    const parkedRun = await parkOn([GATE], {
+      ...options,
+      runs: [[...streamedText('m2', MULTI_DOC), paused, parkedOn(...next)], ...runs],
+    });
+    const runAgent = vi.spyOn(parkedRun.agent, 'runAgent');
+    parkedRun.approve('ada');
+    await vi.waitFor(() => expect(parkedRun.bridge.documents.has('m2')).toBe(true));
+    return { ...parkedRun, finishRun, runAgent };
+  }
+
+  it.each(['auto', 'interrupt'] as const)(
+    'does not answer a later interrupt that names nothing in %s mode',
+    async (resumeMode) => {
+      const { onAction, letGo } = slowActions();
+      const { agent, requests, waitingIds, approve, submit } = await parkOn([GATE], {
+        runs: [[parkedOn(UNNAMED)]],
+        onAction,
+        resumeMode,
+      });
+      submit('slow@example.com');
+      approve('ada');
+      await settle();
+      expect(waitingIds()).toEqual([UNNAMED.id]);
+
+      letGo();
+      await settle();
+      expect(requests).toHaveLength(2);
+      expect(waitingIds()).toEqual([UNNAMED.id]);
+      expect(userMessages(agent)).toEqual([]);
+    },
+  );
+
+  it('answers a later interrupt that names its component', async () => {
+    const { onAction, letGo } = slowActions();
+    const next = { id: 'next', metadata: { componentId: 'form1' } };
+    const { requests, approve, submit } = await parkOn([GATE], {
+      runs: [[parkedOn(next)]],
+      onAction,
+    });
+    submit('slow@example.com');
+    approve('ada');
+    await settle();
+    letGo();
+    await settle();
+    expect(requests[2]?.resume).toEqual([formEntry('next', 'slow@example.com')]);
+  });
+
+  it.each([
+    ['first', ['approve', 'submit']],
+    ['last', ['submit', 'approve']],
+  ])('sends the matching held answer when it was given %s', async (_name, order) => {
+    const { agent, requests, waitingIds, approve, submit, finishRun, runAgent } = await holdFor([
+      GATE,
+    ]);
+    for (const step of order) {
+      if (step === 'approve') approve('bob', 'm2');
+      else submit('ada@example.com', 'm2');
+    }
+    finishRun();
+    await settle();
+
+    expect(runAgent).toHaveBeenCalledTimes(2);
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([gateEntry('gate1', 'bob')]);
+    expect(waitingIds()).toEqual([]);
+    expect(userMessages(agent)).toHaveLength(1);
+    expect(requests[2].messages).toContainEqual(userMessages(agent)[0]);
+  });
+
+  it('leaves the unnamed interrupt to the held answer that no other interrupt names', async () => {
+    const { agent, requests, approve, submit, finishRun } = await holdFor([GATE, UNNAMED]);
+    submit('ada@example.com', 'm2');
+    approve('bob', 'm2');
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([
+      gateEntry('gate1', 'bob'),
+      formEntry(UNNAMED.id, 'ada@example.com'),
+    ]);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('keeps a lone unmatched answer as a message for the next resume', async () => {
+    const { agent, requests, waitingIds, approve, submit, finishRun, runAgent } = await holdFor([
+      GATE,
+    ]);
+    submit('ada@example.com', 'm2');
+    finishRun();
+    await settle();
+    expect(runAgent).toHaveBeenCalledTimes(1);
+    expect(waitingIds()).toEqual(['gate1']);
+    expect(userMessages(agent)).toHaveLength(1);
+
+    approve('bob', 'm2');
+    await settle();
+    expect(requests[2].resume).toEqual([gateEntry('gate1', 'bob')]);
+    expect(requests[2].messages).toContainEqual(userMessages(agent)[0]);
+  });
+
+  it('drops an unmatched held answer in interrupt mode', async () => {
+    const { agent, requests, waitingIds, submit, finishRun } = await holdFor([GATE], {
+      resumeMode: 'interrupt',
+    });
+    submit('ada@example.com', 'm2');
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1']);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('keeps a held answer that settles after its own set was resumed as a message', async () => {
+    const { onAction, letGo } = slowActions();
+    const { agent, requests, waitingIds, approve, submit, finishRun } = await holdFor([GATE], {
+      onAction,
+      runs: [[parkedOn(UNNAMED)]],
+    });
+    submit('slow@example.com', 'm2');
+    approve('bob', 'm2');
+    finishRun();
+    await settle();
+    expect(waitingIds()).toEqual([UNNAMED.id]);
+
+    letGo();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(waitingIds()).toEqual([UNNAMED.id]);
+    expect(userMessages(agent)).toHaveLength(1);
+  });
+
+  it('keeps a held answer that settles during a resume that then errors', async () => {
+    const { onAction, letGo } = slowActions();
+    const { paused, resume: failRun } = pause();
+    const { agent, requests, waitingIds, approve, submit, finishRun } = await holdFor([GATE], {
+      onAction,
+      runs: [[paused, { type: 'RUN_ERROR', message: 'model unavailable' }]],
+    });
+    submit('slow@example.com', 'm2');
+    approve('bob', 'm2');
+    finishRun();
+    await settle();
+    letGo();
+    await settle();
+    expect(userMessages(agent)).toEqual([]);
+
+    failRun();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(waitingIds()).toEqual(['gate1']);
+    expect(userMessages(agent)).toHaveLength(1);
   });
 });
 

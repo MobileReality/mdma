@@ -1,6 +1,6 @@
 import type { AguiInterrupt } from './types.js';
 
-interface Decision {
+export interface Decision {
   componentId: string;
   payload: unknown;
   order: number;
@@ -52,13 +52,14 @@ export function matchNamedInterrupts(
  * `metadata.componentId`, then an `id` equal to the component id (the simplest BE convention), then
  * whatever the component answered before, and finally the lone interrupt still waiting. Answered
  * interrupts stay matchable so that a changed decision replaces the earlier one instead of
- * reaching that last fallback, which in a set of several also skips an interrupt that names another
- * component.
+ * reaching that last fallback, which in a set of several, or when `isStrict`, also skips an
+ * interrupt that names another component.
  */
 export function matchInterrupts(
   parked: ParkedInterrupts,
   componentId: string,
   isRendered: (componentId: string) => boolean,
+  isStrict = parked.all.length > 1,
 ): readonly AguiInterrupt[] {
   const named = matchNamedInterrupts(parked, componentId);
   if (named.length > 0) return named;
@@ -70,7 +71,7 @@ export function matchInterrupts(
 
   const [{ id, metadata }] = parked.waiting;
   const namesAnotherComponent = typeof metadata?.componentId === 'string' || isRendered(id);
-  return parked.all.length > 1 && namesAnotherComponent ? [] : parked.waiting;
+  return isStrict && namesAnotherComponent ? [] : parked.waiting;
 }
 
 export function recordDecision(
