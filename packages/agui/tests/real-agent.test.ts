@@ -1066,6 +1066,20 @@ describe('an action taken while nothing is parked', () => {
     expect(requests[2]?.resume).toEqual([formEntry(next.id, 'slow@example.com')]);
   });
 
+  it('answers an interrupt that names nothing when taken in an older document after the park', async () => {
+    const { agent, requests, bridge, letGo } = holdActions(
+      [...streamedText('m1', MULTI_DOC), RUN_FINISHED],
+      [parkedOn(UNNAMED)],
+    );
+    await agent.runAgent();
+    await bridge.flush();
+    await agent.runAgent();
+    submitSlowly(bridge);
+    letGo();
+    await settle();
+    expect(requests[2]?.resume).toEqual([formEntry(UNNAMED.id, 'slow@example.com')]);
+  });
+
   it('opens a user turn when a later run finishes without interrupts', async () => {
     const { agent, requests, bridge, letGo } = holdActions([
       ...streamedText('m1', MULTI_DOC),
