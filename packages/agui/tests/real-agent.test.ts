@@ -446,26 +446,76 @@ describe('a run parked on several interrupts', () => {
     expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
   });
 
-  it('does not let an unrelated component answer an interrupt that names another one', async () => {
-    const { requests, waitingIds, submit, bridge } = await parkOn(
-      [
-        { id: 'x', metadata: { componentId: 'form1' } },
-        { id: 'y', metadata: { componentId: 'gate1' } },
-      ],
-      { resumeMode: 'interrupt' },
-    );
+  it('sends no extra request when the last component is submitted twice', async () => {
+    const { agent, requests, approve, submit } = await parkOn(BOTH);
+    approve('ada');
+    submit('ada@example.com');
     submit('ada@example.com');
     await settle();
-    bridge.documents.get('m1')?.store.dispatch({
-      type: 'ACTION_TRIGGERED',
-      componentId: 'other-button',
-      actionId: 'refresh',
-      payload: {},
-    });
-    await settle();
-    expect(requests).toHaveLength(1);
-    expect(waitingIds()).toEqual(['y']);
+    expect(requests).toHaveLength(2);
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
   });
+
+  it('drops a replaced decision that settles after the resume', async () => {
+    const { agent, requests, approve, submit } = await parkOn(BOTH, {
+      onAction: async (action) => {
+        if (JSON.stringify(action).includes('slow')) await settle();
+      },
+    });
+    approve('slow');
+    approve('bob');
+    submit('ada@example.com');
+    await settle();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(requests[1].resume).toContainEqual(gateEntry('gate1', 'bob'));
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
+  });
+
+  it('accepts an answer to the next set that was given while the resume ran', async () => {
+    const { agent, requests, approve, submit } = await parkOn([{ id: 'gate1' }], {
+      runs: [[parkedOn({ id: 'form1' })]],
+      onAction: async (action) => {
+        if (action.type === 'ACTION_TRIGGERED') await settle();
+      },
+    });
+    let runs = 0;
+    agent.subscribe({
+      onRunStartedEvent: () => {
+        runs += 1;
+        if (runs === 1) submit('ada@example.com');
+      },
+    });
+    approve('ada');
+    await settle();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([formEntry('form1', 'ada@example.com')]);
+  });
+
+  it.each([
+    ['metadata', { id: 'y', metadata: { componentId: 'gate1' } }],
+    ['id', { id: 'gate1' }],
+  ])(
+    'does not let an unrelated component answer an interrupt that names another by %s',
+    async (_link, gateInterrupt) => {
+      const { requests, waitingIds, submit, bridge } = await parkOn(
+        [{ id: 'form1' }, gateInterrupt],
+        { resumeMode: 'interrupt' },
+      );
+      submit('ada@example.com');
+      await settle();
+      bridge.documents.get('m1')?.store.dispatch({
+        type: 'ACTION_TRIGGERED',
+        componentId: 'other-button',
+        actionId: 'refresh',
+        payload: {},
+      });
+      await settle();
+      expect(requests).toHaveLength(1);
+      expect(waitingIds()).toEqual([gateInterrupt.id]);
+    },
+  );
 
   it('sends nothing after dispose', async () => {
     const { requests, waitingIds, approve, submit, bridge } = await parkOn(BOTH);

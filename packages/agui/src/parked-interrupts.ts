@@ -1,7 +1,7 @@
 import type { AguiInterrupt } from './types.js';
 
 interface Decision {
-  componentId: string | undefined;
+  componentId: string;
   payload: unknown;
   order: number;
 }
@@ -28,20 +28,21 @@ export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInte
  */
 export function matchInterrupts(
   parked: ParkedInterrupts,
-  componentId: string | undefined,
+  componentId: string,
+  isRendered: (componentId: string) => boolean,
 ): readonly AguiInterrupt[] {
-  if (componentId) {
-    const byMeta = parked.all.filter((i) => i.metadata?.componentId === componentId);
-    if (byMeta.length > 0) return byMeta;
-    const byId = parked.all.filter((i) => i.id === componentId);
-    if (byId.length > 0) return byId;
-    const answered = parked.all.filter(
-      (i) => parked.decisions.get(i.id)?.componentId === componentId,
-    );
-    if (answered.length > 0) return answered;
-  }
+  const byMeta = parked.all.filter((i) => i.metadata?.componentId === componentId);
+  if (byMeta.length > 0) return byMeta;
+  const byId = parked.all.filter((i) => i.id === componentId);
+  if (byId.length > 0) return byId;
+  const answered = parked.all.filter(
+    (i) => parked.decisions.get(i.id)?.componentId === componentId,
+  );
+  if (answered.length > 0) return answered;
   if (parked.waiting.length !== 1) return [];
-  const namesAnotherComponent = typeof parked.waiting[0].metadata?.componentId === 'string';
+
+  const [{ id, metadata }] = parked.waiting;
+  const namesAnotherComponent = typeof metadata?.componentId === 'string' || isRendered(id);
   return parked.all.length > 1 && namesAnotherComponent ? [] : parked.waiting;
 }
 

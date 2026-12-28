@@ -153,7 +153,10 @@ export interface MdmaAgentBridgeOptions {
    * - `user-turn` — always open a fresh user turn (`addMessage` + `runAgent`), the pre-Phase-3 behavior.
    */
   resumeMode?: 'auto' | 'interrupt' | 'user-turn';
-  /** Called when a run parks on human-in-the-loop interrupts, with the full pending set. */
+  /**
+   * Called with the interrupts still waiting for the user: when a run parks, when one is answered,
+   * and when a failed resume puts the set back.
+   */
   onInterrupt?: (interrupts: readonly AguiInterrupt[]) => void;
   /**
    * Override the default resume behavior entirely. When provided it fully replaces both the
@@ -311,6 +314,21 @@ export function createMdmaAgentBridge(
     }
   }
 
+  function isRendered(componentId: string): boolean {
+    return [...documents.values()].some(({ store }) => store.getComponentState(componentId));
+  }
+
+  /**
+   * Whether an action belongs to a parked set that is gone. Such an action must not reach the agent
+   * as an answer to the next set, nor as a user message next to the decision it duplicates. The
+   * exception is a lone interrupt with nothing parked after it: that opens a user turn.
+   */
+  function isOutdated(parkedAtAction: ParkedInterrupts | undefined, componentId: string): boolean {
+    if (!parkedAtAction || parkedAtAction === parked) return false;
+    if (parkedAtAction.all.length === 1 && parked.all.length === 0) return false;
+    return matchInterrupts(parkedAtAction, componentId, isRendered).length > 0;
+  }
+
   async function handleAction(action: MdmaActionEvent, messageId: string): Promise<void> {
     const state = documents.get(messageId);
     if (!state || disposed) return;
@@ -329,11 +347,9 @@ export function createMdmaAgentBridge(
     // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
     // instead of opening a fresh user turn. AG-UI only accepts a resume that covers every pending
     // interrupt, so decisions are held until the last one arrives.
-    const isStale = parkedAtAction !== undefined && parkedAtAction !== parked;
-    // An action taken on an earlier parked set must not reach the current one, as an answer or as a
-    // user message.
-    if (mode !== 'user-turn' && isStale && parked.all.length > 0) return;
-    const matched = mode === 'user-turn' ? [] : matchInterrupts(parked, action.componentId);
+    if (mode !== 'user-turn' && isOutdated(parkedAtAction, action.componentId)) return;
+    const matched =
+      mode === 'user-turn' ? [] : matchInterrupts(parked, action.componentId, isRendered);
     if (matched.length > 0) {
       const waitingBefore = parked.waiting.length;
       recordDecision(parked, matched, {
