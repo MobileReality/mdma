@@ -169,7 +169,8 @@ bridge keeps each decision until all of them have one, then sends them together 
   an interrupt that names another component.
 - If no interrupt matches such an answer, the bridge adds it as a user message without starting a run,
   because AG-UI refuses a run that leaves interrupts pending. The message goes out with the next
-  resume. With `resumeMode: 'interrupt'` the answer is dropped.
+  resume. The same goes for an action taken before a run parked whose `onAction` settles after it.
+  With `resumeMode: 'interrupt'` both are dropped.
 - An action in an older document waits too, but answers only an interrupt that names its component.
   If the run parked on others, the action is dropped. The same holds for an action whose `onAction`
   settles only after its interrupts are gone.
@@ -177,7 +178,7 @@ bridge keeps each decision until all of them have one, then sends them together 
   waited for fails, it is dropped.
 - When several interrupts name the same component, one decision answers all of them.
 - Decisions belong to one parked set. They are dropped when a run finishes, with or without new
-  interrupts, and on `dispose()`.
+  interrupts, and on `dispose()`, which also drops an action whose `onAction` is still pending.
 - An interrupt that no component can answer keeps the whole set waiting. The bridge never cancels it
   for you.
 

@@ -893,6 +893,116 @@ describe('an action that outlives the interrupts it was taken against', () => {
     expect(waitingIds()).toEqual(['gate1']);
     expect(userMessages(agent)).toHaveLength(1);
   });
+
+  /** Let `slow` actions settle while the client still handles the next RUN_FINISHED. */
+  function letGoOnFinish(agent: HttpAgent, letGo: () => void) {
+    agent.subscribe({
+      onRunFinishedEvent: async () => {
+        letGo();
+        for (let tick = 0; tick < 20; tick++) await Promise.resolve();
+      },
+    });
+  }
+
+  it.each([
+    ['bridge', [GATE]],
+    ['host', [GATE, UNNAMED]],
+  ])(
+    'answers a named interrupt when it settles while a %s resume is closing',
+    async (resumedBy, interrupts) => {
+      const { onAction, letGo } = slowActions();
+      const next = { id: 'next', metadata: { componentId: 'form1' } };
+      const { agent, requests, approve, submit } = await parkOn(interrupts, {
+        runs: [[parkedOn(next)]],
+        onAction,
+      });
+      const runAgent = vi.spyOn(agent, 'runAgent');
+      letGoOnFinish(agent, letGo);
+      submit('slow@example.com');
+      if (resumedBy === 'bridge') approve('ada');
+      else {
+        await agent.runAgent({
+          resume: interrupts.map(({ id }) => ({ interruptId: id, status: 'cancelled' })),
+        });
+      }
+      await settle();
+      expect(runAgent).toHaveBeenCalledTimes(2);
+      expect(requests[2]?.resume).toEqual([formEntry('next', 'slow@example.com')]);
+    },
+  );
+
+  it('opens one accepted user turn when it settles while an empty finish is closing', async () => {
+    const { onAction, letGo } = slowActions();
+    const { agent, requests, approve, submit } = await parkOn([GATE], {
+      runs: [[RUN_FINISHED]],
+      onAction,
+    });
+    letGoOnFinish(agent, letGo);
+    submit('slow@example.com');
+    approve('ada');
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toBeUndefined();
+    expect(userMessages(agent)).toHaveLength(1);
+  });
+
+  it('sends nothing when onAction settles after dispose', async () => {
+    const { onAction, letGo } = slowActions();
+    const { agent, bridge, approve } = await parkOn([GATE], { onAction });
+    const runAgent = vi.spyOn(agent, 'runAgent');
+    approve('slow');
+    bridge.dispose();
+    letGo();
+    await settle();
+    expect(runAgent).not.toHaveBeenCalled();
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('sends a resume the client refuses only once', async () => {
+    const { approve, submit, finishRun, runAgent } = await holdFor([GATE, UNNAMED]);
+    const listeners = process.listeners('unhandledRejection');
+    const onRejection = vi.fn();
+    process.removeAllListeners('unhandledRejection');
+    process.on('unhandledRejection', onRejection);
+    try {
+      approve('bob', 'm2');
+      submit('ada@example.com', 'm2');
+      runAgent.mockRejectedValue(new Error('refused'));
+      finishRun();
+      await settle();
+    } finally {
+      process.removeAllListeners('unhandledRejection');
+      for (const listener of listeners) process.on('unhandledRejection', listener);
+    }
+    expect(runAgent).toHaveBeenCalledTimes(2);
+    expect(onRejection).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds an action from before the park as a message when nothing matches it', async () => {
+    const { onAction, letGo } = slowActions();
+    const { paused, resume: finishRun } = pause();
+    const other = { id: 'other', metadata: { componentId: 'other-form' } };
+    const { agent, requests } = scriptedAgent([
+      ...streamedText('m1', MULTI_DOC),
+      paused,
+      parkedOn(GATE, other),
+    ]);
+    const bridge = createMdmaAgentBridge(agent, { onAction });
+    const run = agent.runAgent();
+    await vi.waitFor(() => expect(bridge.documents.has('m1')).toBe(true));
+    bridge.documents.get('m1')!.store.dispatch({
+      type: 'ACTION_TRIGGERED',
+      componentId: 'form1',
+      actionId: 'submit-form1',
+      payload: { email: 'slow@example.com' },
+    });
+    finishRun();
+    await run;
+    letGo();
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(userMessages(agent)).toHaveLength(1);
+  });
 });
 
 describe('a resume that does not finish', () => {

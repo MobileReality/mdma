@@ -223,6 +223,9 @@ export function createMdmaAgentBridge(
   let parked = parkInterrupts([]);
   /** The resume in flight. While it is set, `parked` is empty. */
   let resuming: ResumeInFlight | undefined;
+  let resumesStarted = 0;
+  /** A finished run whose interrupts the AG-UI client has not registered yet. */
+  let closing: ResumeInFlight | undefined;
   /** How many parked sets are gone, so that an action can tell whether it outlived one. */
   let retiredSets = 0;
   let actionSeq = 0;
@@ -305,6 +308,7 @@ export function createMdmaAgentBridge(
   async function resumeParked(answered: ParkedInterrupts): Promise<void> {
     const resume = startResume(answered);
     resuming = resume;
+    resumesStarted += 1;
     setParked(parkInterrupts([]));
     try {
       await agent.runAgent({ resume: resumeEntries(answered) });
@@ -318,8 +322,13 @@ export function createMdmaAgentBridge(
           setParked(answered);
         }
       }
-      resume.release();
+      release(resume);
     }
+  }
+
+  function release(resume: ResumeInFlight): void {
+    if (closing === resume) closing = undefined;
+    resume.release();
   }
 
   function isRendered(componentId: string): boolean {
@@ -348,13 +357,14 @@ export function createMdmaAgentBridge(
   }
 
   /**
-   * Hold an action while a resume is in flight: the interrupt a new document refers to arrives only
-   * with RUN_FINISHED. Resolves to whether the action may still reach the agent afterwards.
+   * Hold an action until no resume is in flight or closing: the interrupt a new document refers to
+   * arrives only with RUN_FINISHED. Resolves to whether the action may still reach the agent.
    */
   async function outlivesResumes(
     first: ResumeInFlight,
     componentId: string,
     isNewDocument: boolean,
+    retiredAtAction: number,
   ): Promise<boolean> {
     let heldBy: ResumeInFlight | undefined = first;
     while (heldBy) {
@@ -365,13 +375,14 @@ export function createMdmaAgentBridge(
         if (isOutdated(next, componentId)) return false;
         const isNamed = matchNamedInterrupts(next, componentId).length > 0;
         // An older document cannot refer to these interrupts unless one of them names its component.
-        if (next.all.length > 0 && !isNewDocument && !isNamed) return false;
+        const isOlder = !isNewDocument && retiredSets !== retiredAtAction;
+        if (next.all.length > 0 && isOlder && !isNamed) return false;
         // Held actions are released together. The ones an interrupt names record their decision first.
         if (!isNamed) await Promise.resolve();
       } else if (!isNewDocument || heldBy === first) {
         return false;
       }
-      heldBy = resuming;
+      heldBy = resuming ?? closing;
     }
     return !disposed;
   }
@@ -385,10 +396,12 @@ export function createMdmaAgentBridge(
     const waitingBefore = answering.waiting.length;
     recordDecision(answering, matched, decision);
     const isNewlyAnswered = answering.waiting.length < waitingBefore;
+    const startedBefore = resumesStarted;
     // Let every action released together settle first: the latest decision wins, and the message of
     // an unmatched one travels with the resume.
     if (isHeld) await new Promise((resolve) => setTimeout(resolve, 0));
-    if (parked !== answering) return;
+    // Another held action may have sent this set already, and a refused resume puts it back.
+    if (parked !== answering || resumesStarted !== startedBefore) return;
     if (isFullyAnswered(answering)) await resumeParked(answering);
     else if (isNewlyAnswered) options.onInterrupt?.(answering.waiting);
   }
@@ -411,62 +424,79 @@ export function createMdmaAgentBridge(
       return;
     }
 
-    const mode = options.resumeMode ?? 'auto';
+    if (disposed || isRepeated) return;
+    if ((options.resumeMode ?? 'auto') === 'user-turn') {
+      await openUserTurn(action);
+      return;
+    }
+
     // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
     // instead of opening a fresh user turn. AG-UI only accepts a resume that covers every pending
     // interrupt, so decisions are held until the last one arrives.
-    if (isRepeated) return;
-    if (mode !== 'user-turn' && isOutdated(parkedAtAction, componentId)) return;
+    if (isOutdated(parkedAtAction, componentId)) return;
     const isNewDocument = resumingAtAction?.newMessageIds.has(messageId) ?? false;
-    const heldBy = resumingAtAction ?? resuming;
-    const isHeld = heldBy !== undefined;
-    if (isHeld && !(await outlivesResumes(heldBy, componentId, isNewDocument))) return;
+    const heldBy = resumingAtAction ?? resuming ?? closing;
+    if (heldBy && !(await outlivesResumes(heldBy, componentId, isNewDocument, retiredAtAction))) {
+      return;
+    }
 
     // Only the set an action was meant for may take it without naming its component.
     const isMeantForParked = isNewDocument
       ? parked === resumingAtAction?.next
       : retiredSets === retiredAtAction;
-    if (mode !== 'user-turn') {
-      const matched = isMeantForParked
-        ? matchInterrupts(parked, componentId, isRendered, isNewDocument || undefined)
-        : matchNamedInterrupts(parked, componentId);
-      if (matched.length > 0) {
-        const payload = serializeAction(action);
-        await answerInterrupts(matched, { componentId, payload, order }, isHeld);
+    const matched = isMeantForParked
+      ? matchInterrupts(parked, componentId, isRendered, isNewDocument || undefined)
+      : matchNamedInterrupts(parked, componentId);
+    if (matched.length > 0) {
+      const payload = serializeAction(action);
+      await answerInterrupts(matched, { componentId, payload, order }, heldBy !== undefined);
+      return;
+    }
+    if (options.resumeMode === 'interrupt') return; // strict: nothing to resolve → do nothing
+    if (parked.all.length > 0) {
+      if (!isMeantForParked && !isNewDocument) return;
+      if (isNewDocument || parked !== parkedAtAction) {
+        // AG-UI refuses a run that leaves interrupts pending. The message goes out with their resume.
+        addUserMessage(action);
         return;
       }
-      if (mode === 'interrupt') return; // strict interrupt mode: nothing to resolve → do nothing
-      if (parked.all.length > 0 && !isMeantForParked && !isNewDocument) return;
     }
+    await openUserTurn(action);
+  }
 
-    // Default resume: hand the decision back as a user turn and re-run the agent.
+  /** Default resume: hand the decision back as a user turn and re-run the agent. */
+  async function openUserTurn(action: MdmaActionEvent): Promise<void> {
+    addUserMessage(action);
+    await agent.runAgent();
+  }
+
+  function addUserMessage(action: MdmaActionEvent): void {
     // `id` is required by AG-UI's Message schema, so always mint one.
     agent.addMessage({
       id: crypto.randomUUID(),
       role: 'user',
       content: JSON.stringify(serializeAction(action)),
     });
-    // AG-UI refuses a run that leaves interrupts pending. The message goes out with their resume.
-    if (isNewDocument && parked.all.length > 0) return;
-    await agent.runAgent();
   }
 
   /** Capture interrupts when a run parks, then flush any final MDMA the run produced. */
   function onRunFinished(params: AguiRunFinishedParams): void {
-    const resumed = resuming;
+    // A run the host started itself replaces the parked set too.
+    const finished = resuming ?? (parked.all.length > 0 ? startResume(parked) : undefined);
     resuming = undefined;
-    if (resumed || parked.all.length > 0) retiredSets += 1;
+    closing = finished;
+    if (finished) retiredSets += 1;
     if (params.outcome === 'interrupt' && Array.isArray(params.interrupts)) {
       setParked(parkInterrupts(params.interrupts));
     } else if (parked.all.length > 0) {
       setParked(parkInterrupts([]));
     }
-    if (resumed) {
-      resumed.next = parked;
+    if (finished) {
+      finished.next = parked;
       // The AG-UI client registers the new interrupts only after every subscriber has seen
       // RUN_FINISHED, and refuses a resume for them before that. A subscriber that handles the event
       // for longer than a macrotask makes that resume fail, which lists the interrupts as waiting.
-      setTimeout(resumed.release, 0);
+      setTimeout(() => release(finished), 0);
     }
     void flush();
   }
