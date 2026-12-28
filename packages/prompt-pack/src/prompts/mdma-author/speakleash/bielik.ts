@@ -55,7 +55,7 @@ items:
 
 When you write the data inline, only \`type: chart\` takes CSV text under \`data: |\`. A \`type: table\` takes a YAML list of row objects whose keys match the \`columns\` keys. Never write \`data: |\` in a table.
 
-Inline data is one of three forms. A table's or chart's \`data\` can also be a binding such as \`"{{orders.rows}}"\`, or a data-source ref such as \`{ source: sales-by-month, params: { year: 2026 } }\` when the data-source catalog has a matching source. A select's \`options\` can be the same kind of ref. If the request names a data source from the catalog, use the ref instead of inline data.
+Inline data is one of three forms. A table's or chart's \`data\` can also be a binding such as \`"{{orders.rows}}"\`, or a data-source ref such as \`{ source: <source-name>, params: { <param>: <value> } }\` when the data-source catalog has a matching source. A select's \`options\` can be the same kind of ref. If the request names a data source from the catalog, use the ref instead of inline data.
 
 \`\`\`mdma
 type: table

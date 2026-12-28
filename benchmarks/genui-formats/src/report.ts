@@ -67,6 +67,11 @@ function main(): void {
   const modelsRun = MODELS.filter(
     (m) => results.aggregates.some((a) => a.model === m.id) && isComplete(m.id),
   );
+  if (!modelsRun.length)
+    throw new Error(
+      `no model in ${RESULTS} qualifies for the report. It covers only non-opt-in models with a complete sweep of every format.`,
+    );
+
   const completeIds = new Set(modelsRun.map((m) => m.id));
   results.aggregates = results.aggregates.filter((a) => completeIds.has(a.model));
   results.cells = results.cells.filter((c) => completeIds.has(c.model));
