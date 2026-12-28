@@ -33,7 +33,7 @@ Places where MDMA's MCP server is published or should be published. Each venue h
 |-------|------------------|-------|
 | **npm** | `@mobile-reality/mdma-mcp` | Publish via `pnpm publish --access public --no-git-checks`. |
 | **Official MCP Registry** | `io.github.MobileReality/mdma` | Published via `mcp-publisher`. Namespace is **case-sensitive** — must match GitHub's canonical capitalization. |
-| **Glama** | [`MobileReality/mdma`](https://glama.ai/mcp/servers/MobileReality/mdma) | Quality + Security scores auto-evaluated periodically. Docker build config lives in the Glama admin page — re-deploy + re-release when bumping. |
+| **Glama** | [`MobileReality/mdma`](https://glama.ai/mcp/servers/MobileReality/mdma) | Quality + Security scores auto-evaluated periodically. Docker build config lives in the Glama admin page — rebuild + re-release when bumping. |
 | **awesome-mcp-servers** | `punkpeye/awesome-mcp-servers` | Entry sits under **Developer Tools** alphabetically. |
 | **Smithery Skills** | `mobilereality/mdma` | Skills surface — not the MCP surface (Smithery's MCP flow is HTTP-only, unusable for stdio). |
 | **MCP.so** | [`mcp.so/server/mdma`](https://mcp.so/server/mdma) | Submitted by Mateusz Sadowski (shown as "Submitted by" on the public page), so Title / Description / Tags / Content are edited from that account. Without access, ask Mateusz Sadowski to edit it, or use the "Claim" button next to the server name (sign in first; the verification MCP.so requires is not documented here). The page lists the tools and the `npx @mobile-reality/mdma-mcp` command but no version, so a new release needs no change there unless the tool set or description changes. |
@@ -82,7 +82,8 @@ Output: `<name>-<version>.mcpb`. Test-install in Claude Desktop, then attach as 
 ### 6. Glama — if tool descriptions or Dockerfile config changed
 
 - [ ] If you added / renamed / changed descriptions of tools: Glama's Quality score will re-evaluate on its next periodic scan. No manual trigger.
-- [ ] If `packages[0].version` bumped: go to the Glama admin page → update **Build steps** (`npm install -g @mobile-reality/mdma-mcp@<version>`) → **Deploy** → **Make Release**.
+- [ ] If `packages[0].version` bumped: go to the Glama admin page → update **Build steps** (`npm install -g @mobile-reality/mdma-mcp@<version>`) → **Build** → once the test shows `success`, **Create Release** → **Create & Publish Release**. Keep the suggested version: Glama numbers its releases separately from npm. If it says the build image is not in the registry yet, wait a minute and try again.
+- [ ] On the Glama admin page, **Repository** → **Sync Server**, so the listing picks up the latest README.
 
 ### 7. Downstream awareness
 
