@@ -14,7 +14,7 @@ Unattended run: this plan was not reviewed by the user.
 
 - Only `ACTION_TRIGGERED` reaches `onAction`: it is the only action that carries an `actionId`. `onAction` that forwards the action it is handling (the pattern in examples/mdma/custom-attachable/README.md) does not get it back. Passing every action type would make a click counter (`onAction` dispatching `FIELD_CHANGED`) call itself.
 - Precedence of initial values: `initialState` > document defaults > `initialize`. `visible: false` and `disabled: true` from the document cannot be undone by a handler (built-in handlers return constants there). `id` and `type` always come from the document.
-- Values from `initialize` are not written to bindings. Built-in handlers return keys like `status` and `page`; writing them would claim flat binding names and turn unresolved bindings into resolved ones.
+- Values from `initialize` are not written to bindings. Built-in handlers return keys like `status` and `page`; writing them would claim flat binding names and turn unresolved bindings into resolved ones. `initialState` still binds what it contains, but where it only repeats a handler's initial value (a saved snapshot), any other component may take over the flat name.
 - Hooks run after the reducer and before subscribers are notified, so nested dispatches from a subscriber cannot reorder `onStateChange`.
 - `ctx.dispatch` inside `initialize` waits until every component of the pass exists, so nothing is lost and redaction knows the whole document.
 - Limits per host action: 10 handler-made actions in a row (counted across awaits) and 1000 in one turn of the event loop (bounds fan-out, does not stop a ticking timer). Past them actions are still applied, handlers are skipped, the skip is reported once.

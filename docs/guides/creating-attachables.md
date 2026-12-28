@@ -200,7 +200,7 @@ onExpire: escalate-ticket
 
 3. **Action dispatch** -- When an `ACTION_TRIGGERED` action targets the component, the handler's `onAction(ctx, actionId, payload)` runs. An action that `onAction` dispatches again with the same component and action ID goes to the event bus and the log, but not back to `onAction`. Other action types carry no action ID and do not reach `onAction`; to observe them, subscribe to `store.getEventBus()`.
 
-4. **State change** -- After the component's values change (from any action, or because a data source no longer offers the selected option), `onStateChange(ctx, newState)` runs with a copy of the new state. An action that leaves the values as they were (compared by content) does not trigger it.
+4. **State change** -- After the component's values change (from any action, or because a data source no longer offers the selected option), `onStateChange(ctx, newState)` runs with a copy of the new state. An action that leaves the values as they were (compared by content) does not trigger it, except for the first `FIELD_CHANGED`, which marks the component as `touched`.
 
 A `type: custom` block uses the handler registered under its `name`, and `initialize` receives the block's `props`. Every other block uses the handler registered under its `type`, and `initialize` receives the whole component.
 
@@ -208,7 +208,7 @@ A `type: custom` block uses the handler registered under its `name`, and `initia
 
 - Values are layered: `initialState` passed to the store wins over defaults written in the document, which win over the values from `initialize`.
 - `id` and `type` always come from the document. A handler can hide or disable a component, but cannot undo `visible: false` or `disabled: true` from the document.
-- Initial values are component state, not bindings. `{{sla-timer.remaining}}` resolves only after a `FIELD_CHANGED` sets `remaining`.
+- Initial values are component state, not bindings. `{{sla-timer.remaining}}` resolves only after a `FIELD_CHANGED` or `initialState` sets `remaining`.
 - Actions dispatched inside `initialize` are applied once all components of the document exist.
 - While a reply is streaming, `initialize` runs on the first version of the block that parses, so its props may still be incomplete. It does not run again when the rest arrives.
 
@@ -229,7 +229,7 @@ A `type: custom` block uses the handler registered under its `name`, and `initia
 
 ### Audit log
 
-Actions dispatched by a handler are logged like any other. Before logging, the store redacts sensitive fields at any depth, and any text that contains a value from a sensitive field or component, even if the handler put it under another key, JSON-escaped it or URL-encoded it. A field that received such a copy stays redacted when the user edits it. Values shorter than 4 characters are matched only as a whole, and booleans are not matched. The store cannot recognize a value a handler transformed in other ways (for example base64, or a part of it), so do not dispatch those. Every value a sensitive field had while the document was open counts, so unrelated text that happens to match is redacted too.
+Actions dispatched by a handler are logged like any other. Before logging, the store redacts sensitive fields at any depth, and any text that contains a value from a sensitive field or component, even if the handler put it under another key, JSON-escaped it or URL-encoded it. A field that received such a copy stays redacted when the user edits it. For a sensitive component this covers its whole content, such as titles, labels and item texts. Values shorter than 4 characters are matched only as whole words, and booleans are not matched. The store cannot recognize a value a handler transformed in other ways (for example base64, or a part of it), so do not dispatch those. Every value a sensitive field had while the document was open counts, so unrelated text that happens to match is redacted too.
 
 ## The AttachableContext
 

@@ -837,6 +837,74 @@ describe('audit log of handler actions', () => {
     });
   });
 
+  it.each([
+    ['tasklist', { items: [{ id: 'one', text: secret }] }],
+    ['approval-gate', { title: secret }],
+    ['form', { fields: [{ name: 'x', type: 'text', label: secret }] }],
+    ['patient-card', { patient: secret }],
+  ])('redacts the content of a sensitive %s', (type, content) => {
+    const { store } = storeWith(makeAst({ id: 's', type, sensitive: true, ...content }, button), [
+      handler(type, {
+        initialize: (ctx) => {
+          ctx.dispatch({ ...click, payload: { copy: `about ${secret}` } });
+          return initialized({});
+        },
+      }),
+    ]);
+
+    expect(store.getEventLog().entries()[0]).toMatchObject({
+      componentId: 'my-button',
+      redacted: true,
+      payload: { actionId: 'go', payload: { copy: hashValue(`about ${secret}`) } },
+    });
+  });
+
+  it('redacts the option labels of a sensitive field, inline and from a data source', async () => {
+    const select = { type: 'select', sensitive: true };
+    const { store } = storeWith(
+      makeAst(
+        form(
+          'f',
+          { ...select, name: 'inline', options: [{ label: 'HIV positive', value: 'a' }] },
+          { ...select, name: 'remote', options: { source: 'diagnoses' } },
+        ),
+        button,
+      ),
+      [
+        handler('button', {
+          onAction: (ctx) =>
+            ctx.dispatch({ ...click, payload: ['HIV positive', 'Hepatitis', 'ok'] }),
+        }),
+      ],
+      { dataSources: { diagnoses: [{ label: 'Hepatitis', value: 'b' }] } },
+    );
+    await store.resolveAllData();
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries().at(-1)?.payload.payload).toEqual([
+      hashValue('HIV positive'),
+      hashValue('Hepatitis'),
+      'ok',
+    ]);
+  });
+
+  it('redacts a short value inside other text as a word only', () => {
+    const { store } = storeWith(makeAst(contact, button), [
+      handler('button', {
+        onAction: (ctx) => ctx.dispatch({ ...click, payload: ['CVV 123', 'order-91234'] }),
+      }),
+    ]);
+    store.dispatch(setField('f', 'email', '123'));
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries()[2].payload.payload).toEqual([
+      hashValue('CVV 123'),
+      'order-91234',
+    ]);
+  });
+
   it('keeps redacting a field a handler copied a sensitive value into', () => {
     const copyInto = handler('button', {
       initialize: (ctx) => initialized({ copy: ctx.getState().email }),

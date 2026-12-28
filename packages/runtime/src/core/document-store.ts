@@ -8,6 +8,7 @@ import {
 import { createEventBus, type TypedEventBus } from './event-bus.js';
 import { createEventLog, type AppendOnlyEventLog } from './event-log.js';
 import { resolveValue } from './binding-resolver.js';
+import { isSameData } from './same-data.js';
 import { serializeFiles } from './serialize-files.js';
 import { redactPayload, type RedactionContext } from '../redaction/redactor.js';
 import { PolicyEngine, createDefaultPolicy } from '../policy/policy-engine.js';
@@ -95,6 +96,12 @@ export function createDocumentStore(
 
   const initialState = options.initialState;
 
+  /**
+   * Flat bindings that restore nothing but a handler's own initial value. A saved snapshot holds
+   * those for every component, and e.g. the `status` of a gate must not hide a form's `status`.
+   */
+  const placeholderBindings = new Set<string>();
+
   const listeners = new Set<(state: DocumentState) => void>();
 
   let disposed = false;
@@ -114,7 +121,10 @@ export function createDocumentStore(
     dataSources: toDataSourceMap(options.dataSources),
     onChange: notify,
     onResolved: (key, rows, meta) => {
-      if (handlers) sensitivity.trackRows(key, rows);
+      if (handlers) {
+        const slot = optionSlots.get(key);
+        sensitivity.trackRows(slot?.componentId ?? key, slot?.field, rows);
+      }
       clearStaleOptionValue(key, rows, meta);
     },
     onLog: ({ key, eventType, payload }) => {
@@ -203,7 +213,10 @@ export function createDocumentStore(
    * component, seeding both its `values` and the matching bindings the same way a `FIELD_CHANGED`
    * would — but without emitting an audit event or marking the component `touched`.
    */
-  function applyInitialState(compState: ComponentState) {
+  function applyInitialState(
+    compState: ComponentState,
+    handlerValues: Record<string, unknown> = {},
+  ) {
     const hydrated = initialState?.[compState.id];
     if (!hydrated) return;
     if (!state.bindings[compState.id] || typeof state.bindings[compState.id] !== 'object') {
@@ -214,7 +227,12 @@ export function createDocumentStore(
       compState.values[key] = value;
       nested[key] = value;
       // Flat binding is legacy back-compat; don't clobber a name another component already claimed.
-      if (!(key in state.bindings)) state.bindings[key] = value;
+      if (key in state.bindings && !placeholderBindings.has(key)) continue;
+      const isPlaceholder = key in handlerValues && isSameData(handlerValues[key], value);
+      if (isPlaceholder && key in state.bindings) continue;
+      state.bindings[key] = value;
+      if (isPlaceholder) placeholderBindings.add(key);
+      else placeholderBindings.delete(key);
     }
   }
 
@@ -246,10 +264,14 @@ export function createDocumentStore(
 
   function addComponent(comp: MdmaBlock['component'], base: ComponentState) {
     const compState = handlers && !disposed ? handlers.initialize(comp, base) : base;
-    const fromHandler = Object.entries(compState.values).filter(([key]) => !(key in base.values));
-    applyInitialState(compState);
+    const handlerValues = Object.fromEntries(
+      Object.entries(compState.values).filter(([key]) => !(key in base.values)),
+    );
+    applyInitialState(compState, handlerValues);
     state.components.set(comp.id, compState);
-    for (const [field, value] of fromHandler) sensitivity.markCopy(comp.id, field, value);
+    for (const [field, value] of Object.entries(handlerValues)) {
+      sensitivity.markCopy(comp.id, field, value);
+    }
     trackForHandlers(comp, compState);
     syncComponentDataSlots(comp);
   }
@@ -289,6 +311,7 @@ export function createDocumentStore(
             if (field.defaultValue !== undefined) {
               compState.values[field.name] = field.defaultValue;
               state.bindings[field.name] = field.defaultValue;
+              placeholderBindings.delete(field.name);
               if (!state.bindings[comp.id] || typeof state.bindings[comp.id] !== 'object') {
                 state.bindings[comp.id] = {};
               }
@@ -390,6 +413,7 @@ export function createDocumentStore(
           comp.touched = true;
           // Store both flat (for backward compat) and nested (for {{componentId.field}} resolution)
           state.bindings[action.field] = action.value;
+          placeholderBindings.delete(action.field);
           if (
             !state.bindings[action.componentId] ||
             typeof state.bindings[action.componentId] !== 'object'
@@ -566,8 +590,9 @@ export function createDocumentStore(
               if (field.defaultValue !== undefined) {
                 compState.values[field.name] = field.defaultValue;
                 // Only set binding if not already set by user interaction
-                if (!(field.name in state.bindings)) {
+                if (!(field.name in state.bindings) || placeholderBindings.has(field.name)) {
                   state.bindings[field.name] = field.defaultValue;
+                  placeholderBindings.delete(field.name);
                 }
                 if (!state.bindings[comp.id] || typeof state.bindings[comp.id] !== 'object') {
                   state.bindings[comp.id] = {};
@@ -620,23 +645,6 @@ export function createDocumentStore(
   };
 
   return store;
-}
-
-/** Compares plain data by content, so a handler that recomputes an equal list changes nothing. */
-function isSameData(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (!isPlainData(a) || !isPlainData(b) || Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && isSameData(a[key], b[key]))
-  );
-}
-
-function isPlainData(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return Array.isArray(value) || prototype === Object.prototype || prototype === null;
 }
 
 function isMdmaBlock(node: unknown): node is MdmaBlock {

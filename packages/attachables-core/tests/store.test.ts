@@ -44,11 +44,11 @@ const ast = {
   })),
 } as unknown as MdmaRoot;
 
-function coreStore(options: DocumentStoreOptions = {}) {
+function coreStore(options: DocumentStoreOptions = {}, document = ast) {
   const registry = new AttachableRegistry();
   registerAllCoreAttachables(registry);
   const errors: unknown[] = [];
-  const store = createDocumentStore(ast, {
+  const store = createDocumentStore(document, {
     ...options,
     registry,
     onHandlerError: (info) => errors.push(info),
@@ -96,6 +96,42 @@ describe('core handlers in a document store', () => {
     expect(store.getComponentState('form')?.values.city).toBe('Gdynia');
     expect(store.getComponentState('tasks')?.values).toEqual({ one: false, two: false });
     expect(store.getComponentState('gate')?.values.status).toBe('approved');
+  });
+
+  it('do not claim binding names when a snapshot of all values is restored', () => {
+    const { children } = ast;
+    const block = (component: object) =>
+      ({ type: 'mdmaBlock', rawYaml: '', component }) as unknown as (typeof children)[number];
+    const person = (extra: object = {}) =>
+      block({
+        id: 'person',
+        type: 'form',
+        onSubmit: 's',
+        fields: [{ name: 'status', type: 'text', label: 'Status', ...extra }],
+      });
+    const gateFirst = { ...ast, children: [...children, person()] };
+    const live = coreStore({}, gateFirst).store;
+    live.dispatch({
+      type: 'FIELD_CHANGED',
+      componentId: 'person',
+      field: 'status',
+      value: 'married',
+    });
+    const initialState = Object.fromEntries(
+      [...live.getState().components].map(([id, { values }]) => [id, values]),
+    );
+
+    const restored = coreStore({ initialState }, gateFirst).store;
+    const streamed = coreStore({ initialState }).store;
+    expect(streamed.resolveBinding('{{status}}')).toBe('pending');
+    streamed.updateAst(gateFirst);
+    const { person: _person, ...others } = initialState;
+    const withDefault = coreStore({ initialState: others }).store;
+    withDefault.updateAst({ ...ast, children: [...children, person({ defaultValue: 'single' })] });
+
+    expect(restored.resolveBinding('{{status}}')).toBe('married');
+    expect(streamed.resolveBinding('{{status}}')).toBe('married');
+    expect(withDefault.resolveBinding('{{status}}')).toBe('single');
   });
 
   it('log the same events as a store without a registry', () => {

@@ -2,11 +2,20 @@ import type { MdmaBlock, StoreAction } from '@mobile-reality/mdma-spec';
 import type { ComponentState } from '../attachable/registry.js';
 import { hashValue } from './hash.js';
 
-/** Shorter values match only as a whole: inside other text they would match almost anything. */
+/** Shorter values match only as whole words: as part of a word they would match almost anything. */
 const MIN_EMBEDDED_LENGTH = 4;
 
-/** Where a component definition carries user or business data rather than structure. */
-const CONTENT_KEYS = ['data', 'props', 'content', 'body', 'headers', 'url'];
+/** Names and references of core components. Everything else in a sensitive component is content. */
+const STRUCTURE: Record<string, { keys?: string[]; list?: string; entryKeys?: string[] }> = {
+  form: { list: 'fields', entryKeys: ['name', 'type'] },
+  table: { list: 'columns', entryKeys: ['key'] },
+  tasklist: { list: 'items', entryKeys: ['id'] },
+  custom: { keys: ['name', 'actions'] },
+  webhook: { keys: ['method', 'trigger'] },
+  button: { keys: ['variant'] },
+  callout: { keys: ['variant'] },
+  chart: { keys: ['variant'] },
+};
 
 /** Who approved is the point of the audit entry, so it is not treated as sensitive content. */
 const APPROVER_KEYS = new Set(['approvedBy', 'deniedBy']);
@@ -29,16 +38,17 @@ export class SensitivityTracker {
     if (component.sensitive) this.components.add(component.id);
     if (component.type === 'form') {
       for (const field of component.fields) {
-        if (field.sensitive) this.fields.add(field.name);
+        if (!field.sensitive) continue;
+        this.fields.add(field.name);
+        this.collect(field.options, true);
       }
     } else if (component.type === 'table') {
       for (const column of component.columns) {
         if (column.sensitive) this.fields.add(column.key);
       }
     }
-    for (const [key, content] of Object.entries(component)) {
-      if (CONTENT_KEYS.includes(key)) this.collect(content, component.sensitive);
-    }
+    if (component.sensitive) this.collectContent(component);
+    else this.collect(component, false);
   }
 
   /** Must run before handlers see the action. */
@@ -60,8 +70,10 @@ export class SensitivityTracker {
     }
   }
 
-  trackRows(componentId: string, rows: unknown[]): void {
-    this.collect(rows, this.components.has(componentId));
+  /** `field` is set when the rows are the options of a form field. */
+  trackRows(componentId: string, field: string | undefined, rows: unknown[]): void {
+    const isSensitive = field !== undefined && this.fields.has(field);
+    this.collect(rows, isSensitive || this.components.has(componentId));
   }
 
   trackValues(state: ComponentState): void {
@@ -145,6 +157,7 @@ export class SensitivityTracker {
   private isSensitiveText(text: string): boolean {
     const candidate = text.trim().toLowerCase();
     if (this.values.has(candidate)) return true;
+    if (candidate.split(/[^\p{L}\p{N}]+/u).some((word) => this.values.has(word))) return true;
     for (const fragment of this.fragments) {
       if (candidate.includes(fragment)) return true;
     }
@@ -168,6 +181,23 @@ export class SensitivityTracker {
     }
   }
 
+  private collectContent(component: MdmaBlock['component']): void {
+    const { keys = [], list, entryKeys = [] } = STRUCTURE[component.type] ?? {};
+    for (const [key, value] of Object.entries(component)) {
+      const isActionId = /^on[A-Z]/.test(key);
+      if (key === 'id' || key === 'type' || isActionId || keys.includes(key)) continue;
+      if (key !== list || !Array.isArray(value)) {
+        this.collect(value, true);
+        continue;
+      }
+      for (const entry of value) {
+        for (const [entryKey, item] of Object.entries(entry)) {
+          if (!entryKeys.includes(entryKey)) this.collect(item, true);
+        }
+      }
+    }
+  }
+
   /** Collects every text in `value` when `sensitive`, otherwise only what sits under a sensitive key. */
   private collect(
     value: unknown,
@@ -182,6 +212,13 @@ export class SensitivityTracker {
     const visited = sensitive ? seen.sensitive : seen.other;
     if (typeof value !== 'object' || value === null || visited.has(value)) return;
     visited.add(value);
+    if (value instanceof Date) {
+      if (!Number.isNaN(value.getTime())) {
+        const iso = value.toISOString();
+        this.collect([iso, iso.slice(0, 10)], sensitive);
+      }
+      return;
+    }
     if (typeof File !== 'undefined' && value instanceof File) {
       this.collect(value.name, sensitive);
       return;
