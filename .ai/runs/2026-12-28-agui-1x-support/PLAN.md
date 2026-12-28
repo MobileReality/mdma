@@ -3,10 +3,10 @@
 ## Tasks
 | # | Step | Status | Commit |
 |---|---|---|---|
-| 1 | Widen peers, move dev deps and example to 1.x, flatten content-part tool results | todo | |
-| 2 | Real-agent test over `HttpAgent` with a stubbed `fetch` | todo | |
-| 3 | Add the `status` that AG-UI requires on resume entries | todo | |
-| 4 | Docs, install command, changeset | todo | |
+| 1 | Widen peers, move dev deps and example to 1.x, flatten content-part tool results | done | dfd2696 |
+| 2 | Real-agent test over `HttpAgent` with a stubbed `fetch` | done | f38be6b |
+| 3 | Add the `status` that AG-UI requires on resume entries | done | f38be6b |
+| 4 | Docs, install command, changeset | done | 9632bd9 |
 
 ## Validation
 `pnpm build`; `pnpm typecheck`; `pnpm lint`; `pnpm test`; `pnpm biome format <changed files>`;
