@@ -1,3 +1,3 @@
 # Handoff
 
-Plan was not reviewed by a human (unattended run). Next: step 1.
+Plan was not reviewed by a human (unattended run). Step 1 done; next: review.

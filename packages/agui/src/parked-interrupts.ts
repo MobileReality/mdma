@@ -6,9 +6,14 @@ export interface Decision {
   order: number;
 }
 
+/** Identifies one agent run. Only its identity matters. */
+export type AgentRun = symbol;
+
 /** The interrupts one run parked on, with the user decisions collected for them so far. */
 export interface ParkedInterrupts {
   readonly all: readonly AguiInterrupt[];
+  /** The run that parked. Unset when nothing is parked. */
+  readonly run?: AgentRun;
   /** The interrupts to show as still waiting for the user. */
   waiting: readonly AguiInterrupt[];
   readonly decisions: Map<string, Decision>;
@@ -26,8 +31,11 @@ export interface ResumeInFlight {
   release(): void;
 }
 
-export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInterrupts {
-  return { all: interrupts, waiting: interrupts, decisions: new Map() };
+export function parkInterrupts(
+  interrupts: readonly AguiInterrupt[],
+  run?: AgentRun,
+): ParkedInterrupts {
+  return { all: interrupts, run, waiting: interrupts, decisions: new Map() };
 }
 
 export function startResume(answered: ParkedInterrupts): ResumeInFlight {

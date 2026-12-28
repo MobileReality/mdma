@@ -3,7 +3,7 @@
 ## Tasks
 | # | Step | Status | Commit |
 |---|---|---|---|
-| 1 | Tag documents and parked sets with their run; require a match for unnamed interrupts; tests, README | todo | |
+| 1 | Tag documents and parked sets with their run; require a match for unnamed interrupts; tests, README | done | this commit |
 
 ## Goal
 An action taken while nothing is parked answers a later run's interrupt only if that interrupt names its component.

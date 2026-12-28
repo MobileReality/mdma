@@ -1,6 +1,10 @@
 import { HttpAgent } from '@ag-ui/client';
 import { describe, expect, it, vi } from 'vitest';
-import { type MdmaAgentBridgeOptions, createMdmaAgentBridge } from '../src/bridge.js';
+import {
+  type MdmaAgentBridge,
+  type MdmaAgentBridgeOptions,
+  createMdmaAgentBridge,
+} from '../src/bridge.js';
 
 type WireEvent = { type: string; [field: string]: unknown };
 /** One scripted moment of a run: an event to send, or a promise to wait for before the next one. */
@@ -1008,6 +1012,136 @@ describe('an action that outlives the interrupts it was taken against', () => {
     await settle();
     expect(requests).toHaveLength(1);
     expect(userMessages(agent)).toHaveLength(1);
+  });
+});
+
+describe('an action taken while nothing is parked', () => {
+  const UNNAMED = { id: 'delete-prod-db' };
+
+  function submitSlowly(bridge: MdmaAgentBridge) {
+    bridge.documents.get('m1')!.store.dispatch({
+      type: 'ACTION_TRIGGERED',
+      componentId: 'form1',
+      actionId: 'submit-form1',
+      payload: { email: 'slow@example.com' },
+    });
+  }
+
+  function holdActions(...runs: RunStep[][]) {
+    const { paused, resume: letGo } = pause();
+    const { agent, requests } = scriptedAgent(...runs);
+    const bridge = createMdmaAgentBridge(agent, { onAction: () => paused });
+    return { agent, requests, bridge, letGo, waitingIds: () => bridge.interrupts.map((i) => i.id) };
+  }
+
+  /** Render `m1` in a run that ends with `end`, act on it, then park a later run on `next`. */
+  async function parkLaterRun(end: WireEvent, next: { id: string; [field: string]: unknown }[]) {
+    const held = holdActions([...streamedText('m1', MULTI_DOC), end], [parkedOn(...next)]);
+    await held.agent.runAgent().catch(() => undefined);
+    await held.bridge.flush();
+    submitSlowly(held.bridge);
+    await held.agent.runAgent();
+    return held;
+  }
+
+  it.each([
+    ['finished', RUN_FINISHED],
+    ['errored', { type: 'RUN_ERROR', message: 'model unavailable' }],
+  ])('does not answer an interrupt that names nothing after its own run %s', async (_name, end) => {
+    const { agent, requests, waitingIds, letGo } = await parkLaterRun(end, [UNNAMED]);
+    letGo();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual([UNNAMED.id]);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it.each([
+    ['metadata', { id: 'next', metadata: { componentId: 'form1' } }],
+    ['id', { id: 'form1' }],
+  ])('answers an interrupt of a later run that names it by %s', async (_link, next) => {
+    const { requests, letGo } = await parkLaterRun(RUN_FINISHED, [next]);
+    letGo();
+    await settle();
+    expect(requests[2]?.resume).toEqual([formEntry(next.id, 'slow@example.com')]);
+  });
+
+  it('opens a user turn when a later run finishes without interrupts', async () => {
+    const { agent, requests, bridge, letGo } = holdActions([
+      ...streamedText('m1', MULTI_DOC),
+      RUN_FINISHED,
+    ]);
+    await agent.runAgent();
+    await bridge.flush();
+    submitSlowly(bridge);
+    await agent.runAgent();
+    letGo();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(userMessages(agent)).toHaveLength(1);
+  });
+
+  it('does not answer a later run of the same stream', async () => {
+    const { paused, resume: startNextRun } = pause();
+    const { agent, requests, bridge, waitingIds, letGo } = holdActions([
+      ...streamedText('m1', MULTI_DOC),
+      RUN_FINISHED,
+      paused,
+      { type: 'RUN_STARTED', threadId: 'thread', runId: 'run-2' },
+      { ...parkedOn(UNNAMED), runId: 'run-2' },
+    ]);
+    const run = agent.runAgent();
+    await vi.waitFor(() => expect(bridge.documents.has('m1')).toBe(true));
+    await settle();
+    submitSlowly(bridge);
+    startNextRun();
+    await run;
+    letGo();
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(waitingIds()).toEqual([UNNAMED.id]);
+  });
+
+  it.each([
+    ['alone', false],
+    ['while another run overlaps it', true],
+  ])(
+    'answers an interrupt that names nothing when its own run parks %s',
+    async (_name, overlaps) => {
+      const { paused, resume: finishRun } = pause();
+      const { agent, requests, bridge, letGo } = holdActions(
+        [...streamedText('m1', MULTI_DOC), paused, parkedOn(UNNAMED)],
+        ...(overlaps ? [[RUN_FINISHED]] : []),
+      );
+      const run = agent.runAgent();
+      await vi.waitFor(() => expect(bridge.documents.has('m1')).toBe(true));
+      submitSlowly(bridge);
+      if (overlaps) await agent.runAgent();
+      finishRun();
+      await run;
+      letGo();
+      await settle();
+      expect(requests.at(-1)?.resume).toEqual([formEntry(UNNAMED.id, 'slow@example.com')]);
+    },
+  );
+
+  it('answers the run that streamed its document again', async () => {
+    const { paused, resume: finishRun } = pause();
+    const { agent, requests, bridge, letGo } = holdActions(
+      [...streamedText('m1', FORM_DOC), RUN_FINISHED],
+      [...streamedText('m1', MULTI_DOC), paused, parkedOn(UNNAMED)],
+    );
+    await agent.runAgent();
+    const run = agent.runAgent();
+    await vi.waitFor(() =>
+      expect(bridge.documents.get('m1')?.store.getComponentState('gate1')).toBeDefined(),
+    );
+    submitSlowly(bridge);
+    finishRun();
+    await run;
+    letGo();
+    await settle();
+    expect(requests[2]?.resume).toEqual([formEntry(UNNAMED.id, 'slow@example.com')]);
   });
 });
 
