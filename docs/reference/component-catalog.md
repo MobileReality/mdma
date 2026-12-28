@@ -487,6 +487,8 @@ const store = createDocumentStore(ast, {
 
 A denied trigger does not reach event bus listeners, so nothing calls the URL. It is logged as `policy_violation`, `onPolicyViolation` is called, and the built-in renderers show "Webhook: denied".
 
+This covers the webhook's own trigger button. If your app calls the URL when it sees the `trigger` action ID, for example after a form submit, the store sees only that `ACTION_TRIGGERED`. Call `store.getPolicyEngine().enforce('webhook_call')` before the request, or add a rule that names the action ID.
+
 Without the `policy` option the trigger is never blocked, although the default policy denies `webhook_call` in `preview`. Hosts that rely on it have to ask `store.getPolicyEngine()` themselves, or pass `policy: createDefaultPolicy()`. See [Policies](../getting-started/concepts.md#policies).
 
 ---

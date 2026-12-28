@@ -19,4 +19,6 @@ If you already pass a `policy`:
 
 If you do not pass a `policy`, nothing changes. The default policy is still not enforced, because it denies webhooks in `preview`, the default environment. Pass `policy: createDefaultPolicy()` to enforce it.
 
+Upgrade the renderers together with the runtime: they call `store.checkPolicy`, which older stores do not have. A custom implementation of the `DocumentStore` interface has to add it.
+
 The webhook renderers show "Webhook: denied" when the policy blocks the trigger. Block renderers receive a new optional `checkPolicy` prop; variants of `custom` blocks do not, and can call `checkPolicy` on the store. A Vue renderer that lists its props by hand instead of using `blockRendererProps` should add it, otherwise Vue renders it as an attribute.
