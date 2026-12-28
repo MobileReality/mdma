@@ -71,7 +71,7 @@ function updateBindingsInObject(obj: Record<string, unknown>, renames: Map<strin
 }
 
 function replaceBindingIds(str: string, renames: Map<string, string>): string {
-  return str.replace(/\{\{([a-zA-Z_][a-zA-Z0-9_.]*)\}\}/g, (match, path: string) => {
+  return str.replace(/\{\{([a-zA-Z_][a-zA-Z0-9_.\-]*)\}\}/g, (match, path: string) => {
     const rootSegment = path.split('.')[0];
     const newId = renames.get(rootSegment);
     if (newId) {

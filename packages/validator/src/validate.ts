@@ -8,6 +8,7 @@ import type {
 } from './types.js';
 import { extractMdmaBlocksFromMarkdown } from './extract-blocks.js';
 import { getRulesExcluding } from './rules/index.js';
+import { bindingResolutionRule } from './rules/binding-resolution.js';
 import { FIX_REGISTRY, FIX_ORDER } from './fixes/index.js';
 import { reconstructMarkdown } from './reserialize.js';
 import { COMPONENT_TYPES, indexDataSources } from '@mobile-reality/mdma-spec';
@@ -156,6 +157,13 @@ export function validate(markdown: string, rawOptions: ValidatorOptions = {}): V
 
     // Rebuild idMap after fixes
     fixContext.idMap = buildIdMap(blocks);
+
+    // Fixes rename IDs and repair bindings, so report what is still unresolved in the output
+    if (!exclude.includes('binding-resolution')) {
+      context.issues = context.issues.filter((i) => i.ruleId !== 'binding-resolution');
+      context.idMap = fixContext.idMap;
+      bindingResolutionRule.validate(context);
+    }
   }
 
   // 5. Reconstruct output markdown

@@ -1,98 +1,86 @@
-import { extractBindings } from '@mobile-reality/mdma-parser';
-import type { ValidationRule } from '../types.js';
+import { type BindingReference, extractBindings } from '@mobile-reality/mdma-parser';
+import {
+  type BindingTargets,
+  collectBindingTargets,
+  isBindDeclaration,
+} from '../binding-targets.js';
+import { findNearMatch } from '../near-match.js';
+import type { ValidationRule, ValidationSeverity } from '../types.js';
+
+interface Finding {
+  severity: ValidationSeverity;
+  reason: string;
+}
 
 export const bindingResolutionRule: ValidationRule = {
   id: 'binding-resolution',
   name: 'Binding Resolution',
-  description: 'Checks that binding expressions reference existing components and valid fields',
+  description:
+    'Checks that bindings point at a component or field in the document or in earlier messages',
   defaultSeverity: 'warning',
 
   validate(context) {
+    const targets = collectBindingTargets(context.blocks, context.options);
+
     for (const block of context.blocks) {
-      if (block.data === null) continue;
+      if (block.data === null || block.data.type === 'thinking') continue;
       const id = typeof block.data.id === 'string' ? block.data.id : null;
 
-      const bindings = extractBindings(id ?? '', block.data);
+      for (const binding of extractBindings(id ?? '', block.data)) {
+        if (isBindDeclaration(binding.field) || targets.boundPaths.has(binding.path)) continue;
 
-      for (const binding of bindings) {
-        const segments = binding.path.split('.');
-        const rootSegment = segments[0];
+        const finding = checkBinding(binding, targets, isHostDataSlot(block.data, binding.field));
+        if (!finding) continue;
 
-        if (!context.idMap.has(rootSegment)) {
-          // Check for near-matches (e.g., user_form vs user-form)
-          let suggestion = '';
-          for (const knownId of context.idMap.keys()) {
-            if (normalize(knownId) === normalize(rootSegment)) {
-              suggestion = ` (did you mean "${knownId}"?)`;
-              break;
-            }
-          }
-
-          context.issues.push({
-            ruleId: 'binding-resolution',
-            severity: 'warning',
-            message: `Binding "{{${binding.path}}}" in ${binding.field}: component "${rootSegment}" not found in document${suggestion}`,
-            componentId: id,
-            field: binding.field,
-            blockIndex: block.index,
-            fixed: false,
-          });
-          continue;
-        }
-
-        // Deep field validation: check sub-path against known component structure
-        if (segments.length > 1) {
-          const targetBlockIndex = context.idMap.get(rootSegment)!;
-          const targetBlock = context.blocks[targetBlockIndex];
-          if (!targetBlock?.data) continue;
-
-          const subField = segments[1];
-          const targetType = targetBlock.data.type;
-
-          if (targetType === 'form' && Array.isArray(targetBlock.data.fields)) {
-            const fieldNames = new Set<string>();
-            for (const f of targetBlock.data.fields) {
-              if (typeof f === 'object' && f !== null && typeof f.name === 'string') {
-                fieldNames.add(f.name);
-              }
-            }
-            if (fieldNames.size > 0 && !fieldNames.has(subField)) {
-              context.issues.push({
-                ruleId: 'binding-resolution',
-                severity: 'info',
-                message: `Binding "{{${binding.path}}}" in ${binding.field}: form "${rootSegment}" has no field named "${subField}" (available: ${[...fieldNames].join(', ')})`,
-                componentId: id,
-                field: binding.field,
-                blockIndex: block.index,
-                fixed: false,
-              });
-            }
-          } else if (targetType === 'table' && Array.isArray(targetBlock.data.columns)) {
-            const columnKeys = new Set<string>();
-            for (const col of targetBlock.data.columns) {
-              if (typeof col === 'object' && col !== null && typeof col.key === 'string') {
-                columnKeys.add(col.key);
-              }
-            }
-            if (columnKeys.size > 0 && !columnKeys.has(subField)) {
-              context.issues.push({
-                ruleId: 'binding-resolution',
-                severity: 'info',
-                message: `Binding "{{${binding.path}}}" in ${binding.field}: table "${rootSegment}" has no column named "${subField}" (available: ${[...columnKeys].join(', ')})`,
-                componentId: id,
-                field: binding.field,
-                blockIndex: block.index,
-                fixed: false,
-              });
-            }
-          }
-        }
+        context.issues.push({
+          ruleId: 'binding-resolution',
+          severity: finding.severity,
+          message: `Binding "{{${binding.path}}}" in ${binding.field}: ${finding.reason}`,
+          componentId: id,
+          field: binding.field,
+          blockIndex: block.index,
+          fixed: false,
+        });
       }
     }
   },
 };
 
-/** Normalize an ID for fuzzy matching: lowercase, strip hyphens/underscores */
-function normalize(id: string): string {
-  return id.toLowerCase().replace(/[-_]/g, '');
+/** No component writes rows, so a bound `data` normally names a value the host supplies. */
+function isHostDataSlot(data: Record<string, unknown>, field: string): boolean {
+  return field === 'data' && (data.type === 'table' || data.type === 'chart');
+}
+
+function checkBinding(
+  binding: BindingReference,
+  targets: BindingTargets,
+  mayBeHostData: boolean,
+): Finding | null {
+  const [root, subName] = binding.path.split('.');
+
+  if (targets.components.has(root)) {
+    const subNames = targets.components.get(root);
+    if (!subName || !subNames || subNames.has(subName)) return null;
+    const nearSubName = findNearMatch(subName, subNames);
+    if (!nearSubName && mayBeHostData) return null;
+    return {
+      severity: 'warning',
+      reason: `"${root}" has no field or column named "${subName}"${suggest(nearSubName)} (available: ${[...subNames].join(', ')})`,
+    };
+  }
+
+  if (targets.names.has(root)) return null;
+
+  const nearMatch = findNearMatch(root, [...targets.names, ...targets.components.keys()]);
+  const allTargetsKnown = subName ? targets.allComponentsKnown : targets.allNamesKnown;
+  if (!nearMatch && (mayBeHostData || !allTargetsKnown)) return null;
+
+  return {
+    severity: 'warning',
+    reason: `no component or field named "${root}" found${suggest(nearMatch)}`,
+  };
+}
+
+function suggest(name: string | undefined): string {
+  return name ? ` (did you mean "${name}"?)` : '';
 }

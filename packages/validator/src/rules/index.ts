@@ -5,9 +5,7 @@ import { schemaConformanceRule } from './schema-conformance.js';
 import { duplicateIdsRule } from './duplicate-ids.js';
 import { idFormatRule } from './id-format.js';
 import { bindingSyntaxRule } from './binding-syntax.js';
-// Disabled: binding-resolution checks intra-message bindings but components
-// and their bindings are never generated in the same message.
-// import { bindingResolutionRule } from './binding-resolution.js';
+import { bindingResolutionRule } from './binding-resolution.js';
 import { sensitiveFlagsRule } from './sensitive-flags.js';
 import { requiredMarkersRule } from './required-markers.js';
 import { thinkingBlockRule } from './thinking-block.js';
@@ -40,7 +38,7 @@ export const ALL_RULES: readonly ValidationRule[] = [
   duplicateIdsRule,
   idFormatRule,
   bindingSyntaxRule,
-  // bindingResolutionRule,
+  bindingResolutionRule,
   sensitiveFlagsRule,
   requiredMarkersRule,
   thinkingBlockRule,

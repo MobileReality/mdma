@@ -88,7 +88,8 @@ function extractStepComponents(
  *   1. Per-message — each assistant message is passed through `validate()`
  *      so every per-block rule fires (yaml-correctness, schema-conformance,
  *      duplicate-ids, sensitive-flags, ...). Per-message issues are surfaced
- *      with their `messageIndex` set.
+ *      with their `messageIndex` set. Bindings are resolved against the
+ *      message and the ones before it.
  *
  *   2. Multi-step — across messages, this function adds checks that
  *      `validate()` cannot see by itself:
@@ -112,6 +113,7 @@ export function validateConversation(
     const result = validate(assistantMessages[msgIdx], {
       exclude,
       autoFix: false,
+      priorMessages: assistantMessages.slice(0, msgIdx),
     });
     for (const issue of result.issues) {
       issues.push({

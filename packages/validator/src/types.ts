@@ -132,8 +132,23 @@ export interface ValidatorOptions {
    * When set, the flow-ordering rule will flag any component in the current
    * message that reuses an ID from a prior turn — indicating the LLM
    * regenerated a previous step instead of advancing to the next one.
+   *
+   * The binding-resolution rule also accepts bindings to these components. IDs
+   * do not say which fields a form had, so an unknown `{{field_name}}` is then
+   * reported only when it looks like a typo. Pass `priorMessages` for a full check.
    */
   priorComponentIds?: string[];
+  /**
+   * Markdown of every earlier assistant message, oldest first. The
+   * binding-resolution rule reads the components and form fields from it and
+   * reports any binding whose target is in neither those nor this document.
+   * Pass `[]` when nothing came earlier.
+   *
+   * When both this and `priorComponentIds` are omitted, the validator cannot
+   * tell an unknown target from one in an earlier message, so it reports only
+   * likely typos and unknown fields of components in this document.
+   */
+  priorMessages?: string[];
   dataSourceCatalog?:
     | Record<string, import('@mobile-reality/mdma-spec').DataSourceDescriptor>
     | readonly import('@mobile-reality/mdma-spec').DataSourceDefinition[];
