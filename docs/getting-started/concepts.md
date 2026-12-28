@@ -192,7 +192,7 @@ This prevents unsafe operations (live webhook calls, email sends) from running i
 
 Components and fields marked `sensitive: true` have their values automatically redacted before being written to the event log. MDMA provides three redaction strategies:
 
-- **hash** -- replaces the value with an FNV-1a hash (default)
+- **hash** -- replaces the value with a `redacted:`-prefixed, non-cryptographic hash (default)
 - **mask** -- shows the first few characters followed by `***`
 - **omit** -- replaces with `[REDACTED]`
 

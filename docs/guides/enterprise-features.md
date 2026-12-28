@@ -85,13 +85,13 @@ interface RedactionStrategy {
 
 ### Hash Strategy (default)
 
-Replaces the value with an FNV-1a hash. Deterministic: the same input always produces the same hash. Useful for correlating events without exposing raw values.
+Replaces the value with a 32-bit non-cryptographic hash, prefixed with `redacted:`. Deterministic: the same input always produces the same hash. Useful for correlating events without exposing raw values.
 
 ```typescript
 import { hashStrategy } from '@mobile-reality/mdma-runtime';
 
 hashStrategy.redact('john@example.com');
-// 'a3f2b1c4' (consistent hash)
+// 'redacted:1379b348' (consistent hash)
 ```
 
 ### Mask Strategy
@@ -159,7 +159,7 @@ The PII detector scans field names and values against known patterns to identify
 
 | Type | Field Name Hints | Value Pattern |
 |------|-----------------|---------------|
-| `email` | email, e-mail, contact | Standard email format |
+| `email` | email, e-mail | Standard email format |
 | `phone` | phone, tel, mobile, cell, fax | 7-15 digit phone format |
 | `ssn` | ssn, social_security, national_id, pesel | XXX-XX-XXXX format |
 | `credit_card` | card, credit, cc_num | 16-digit card format |
