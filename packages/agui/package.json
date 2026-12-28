@@ -37,8 +37,8 @@
     "unified": "^11.0.0"
   },
   "peerDependencies": {
-    "@ag-ui/client": ">=0.0.30 <0.1.0",
-    "@ag-ui/core": ">=0.0.30 <0.1.0",
+    "@ag-ui/client": ">=0.0.30 <0.1.0 || ^1.0.0",
+    "@ag-ui/core": ">=0.0.30 <0.1.0 || ^1.0.0",
     "@mobile-reality/mdma-attachables-core": "*",
     "@mobile-reality/mdma-parser": "*",
     "@mobile-reality/mdma-renderer-react": "*",
@@ -55,8 +55,8 @@
     }
   },
   "devDependencies": {
-    "@ag-ui/client": "^0.0.57",
-    "@ag-ui/core": "^0.0.57",
+    "@ag-ui/client": "^1.0.8",
+    "@ag-ui/core": "^1.0.8",
     "@mobile-reality/mdma-attachables-core": "workspace:*",
     "@mobile-reality/mdma-parser": "workspace:*",
     "@mobile-reality/mdma-renderer-react": "workspace:*",
@@ -67,9 +67,7 @@
     "typescript": "^5.7.0",
     "vitest": "^3.2.0"
   },
-  "files": [
-    "dist"
-  ],
+  "files": ["dist"],
   "publishConfig": {
     "access": "public"
   },

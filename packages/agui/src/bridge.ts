@@ -2,6 +2,7 @@ import type { AttachableRegistry, DocumentStore } from '@mobile-reality/mdma-run
 import type { MdmaRoot, StoreAction } from '@mobile-reality/mdma-spec';
 import { containsMdma } from './contains-mdma.js';
 import { parseMdma } from './parse.js';
+import { toolResultDetail } from './tool-result-detail.js';
 import type {
   AguiAgent,
   AguiCustomEvent,
@@ -434,7 +435,7 @@ export function createMdmaAgentBridge(
       kind: 'tool',
       label: activityById.get(id)?.label ?? 'tool',
       status: 'done',
-      detail: p.event.content,
+      detail: toolResultDetail(p.event.content),
     });
   }
   function onStepStart(p: AguiStepParams): void {
