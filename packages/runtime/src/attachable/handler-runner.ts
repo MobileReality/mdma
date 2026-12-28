@@ -19,12 +19,34 @@ export interface HandlerErrorInfo {
 }
 
 /** How many actions in a row may be dispatched by handlers reacting to each other. */
-const MAX_HANDLER_CHAIN = 10;
+const MAX_CHAIN_DEPTH = 10;
+
+/** How many actions handlers may dispatch for one host action before the event loop turns. */
+const MAX_CHAIN_ACTIONS = 1000;
+
+/** What one host action set off. Shared by everything handlers dispatch in response, also later. */
+interface ChainBudget {
+  used: number;
+  reported: boolean;
+}
+
+/** Where a handler-made action stands in its chain. The host's own actions have none. */
+export interface HandlerChain {
+  depth: number;
+  budget: ChainBudget;
+}
+
+interface HookRun {
+  componentId: string;
+  handler: AttachableHandler;
+  hook: HandlerHook;
+  chain: HandlerChain;
+}
 
 class HandlerChainLimitError extends Error {
   constructor() {
     super(
-      `Handlers dispatched more than ${MAX_HANDLER_CHAIN} actions in a chain; the last action was applied without calling handlers`,
+      `Handlers keep triggering each other (limit: ${MAX_CHAIN_DEPTH} actions in a row, ${MAX_CHAIN_ACTIONS} in total); further actions are applied without calling handlers`,
     );
     this.name = 'HandlerChainLimitError';
   }
@@ -35,25 +57,22 @@ interface HandlerRunnerOptions {
   policy: AttachableContext['policy'];
   getState: () => Record<string, unknown>;
   resolveBinding: (expr: string) => unknown;
-  /** `chain` is how many handler-made actions led to this one, itself included. */
-  dispatch: (action: StoreAction, chain: number) => void;
+  dispatch: (action: StoreAction, chain?: HandlerChain) => void;
   onError?: (info: HandlerErrorInfo) => void;
 }
 
 export class HandlerRunner {
   private readonly components = new Map<string, MdmaComponent>();
   private initializing = 0;
-  private running = 0;
+  private running: HookRun | undefined;
   private deferred: Array<() => void> = [];
 
   constructor(private readonly options: HandlerRunnerOptions) {}
 
-  /**
-   * The chain position of an action dispatched right now without `ctx`: above 0 while a hook runs,
-   * so a handler that calls the store directly is bound by the same rules.
-   */
-  get currentChain(): number {
-    return this.running;
+  /** While a hook runs, a direct `store.dispatch` is treated like `ctx.dispatch` of that hook. */
+  dispatch(action: StoreAction): void {
+    if (this.running) this.dispatchFrom(this.running, action);
+    else this.options.dispatch(action);
   }
 
   attach(component: MdmaComponent): void {
@@ -98,12 +117,14 @@ export class HandlerRunner {
     if (!target || !initialize) return base;
 
     let state: ComponentState | undefined;
-    this.guard(component.id, target.handler, 'initialize', 0, () => {
-      const result: unknown = initialize.call(
-        target.handler,
-        this.context(component.id, target.handler, 'initialize', 0),
-        target.props,
-      );
+    const run: HookRun = {
+      componentId: component.id,
+      handler: target.handler,
+      hook: 'initialize',
+      chain: newChain(),
+    };
+    this.guard(run, () => {
+      const result: unknown = initialize.call(target.handler, this.context(run), target.props);
       if (!isComponentState(result)) {
         // an async initialize must not leave an unhandled rejection behind
         Promise.resolve(result).catch(() => {});
@@ -123,13 +144,16 @@ export class HandlerRunner {
     };
   }
 
-  actionTriggered(action: Extract<StoreAction, { type: 'ACTION_TRIGGERED' }>, chain: number): void {
+  actionTriggered(
+    action: Extract<StoreAction, { type: 'ACTION_TRIGGERED' }>,
+    chain?: HandlerChain,
+  ): void {
     this.runHook(action.componentId, 'onAction', chain, (handler, ctx) =>
       handler.onAction?.(ctx, action.actionId, action.payload),
     );
   }
 
-  stateChanged(state: ComponentState, chain: number): void {
+  stateChanged(state: ComponentState, chain?: HandlerChain): void {
     this.runHook(state.id, 'onStateChange', chain, (handler, ctx) =>
       handler.onStateChange?.(ctx, {
         ...state,
@@ -142,19 +166,20 @@ export class HandlerRunner {
   private runHook(
     componentId: string,
     hook: 'onAction' | 'onStateChange',
-    chain: number,
+    chain: HandlerChain = newChain(),
     call: (handler: AttachableHandler, ctx: AttachableContext) => unknown,
   ): void {
     const component = this.components.get(componentId);
     const handler = component && this.find(component)?.handler;
     if (!handler?.[hook]) return;
-    if (chain > MAX_HANDLER_CHAIN) {
-      this.report(componentId, handler, hook, new HandlerChainLimitError());
+    const run: HookRun = { componentId, handler, hook, chain };
+    const { depth, budget } = chain;
+    if (depth > MAX_CHAIN_DEPTH || budget.used > MAX_CHAIN_ACTIONS) {
+      if (!budget.reported) this.report(run, new HandlerChainLimitError());
+      budget.reported = true;
       return;
     }
-    this.guard(componentId, handler, hook, chain, () =>
-      call(handler, this.context(componentId, handler, hook, chain)),
-    );
+    this.guard(run, () => call(handler, this.context(run)));
   }
 
   private find(
@@ -169,68 +194,66 @@ export class HandlerRunner {
     return handler && { handler, props: component };
   }
 
-  private context(
-    componentId: string,
-    handler: AttachableHandler,
-    hook: HandlerHook,
-    chain: number,
-  ): AttachableContext {
-    const { policy, getState, resolveBinding, dispatch } = this.options;
+  private context(run: HookRun): AttachableContext {
+    const { policy, getState, resolveBinding } = this.options;
     return {
-      componentId,
+      componentId: run.componentId,
       policy,
       getState,
       resolveBinding,
-      dispatch: (action) => {
-        if (this.initializing > 0) {
-          this.deferred.push(() =>
-            this.guard(componentId, handler, hook, chain, () => dispatch(action, chain + 1)),
-          );
-          return;
-        }
-        dispatch(action, chain + 1);
-      },
+      dispatch: (action) => this.dispatchFrom(run, action),
     };
   }
 
-  private guard(
-    componentId: string,
-    handler: AttachableHandler,
-    hook: HandlerHook,
-    chain: number,
-    call: () => unknown,
-  ): void {
+  private dispatchFrom(run: HookRun, action: StoreAction): void {
+    const { depth, budget } = run.chain;
+    const send = () => {
+      if (budget.used === 0) {
+        // work spread over time (a ticking timer) may go on; only a burst counts against the limit
+        setTimeout(() => {
+          budget.used = 0;
+          budget.reported = false;
+        });
+      }
+      budget.used++;
+      this.options.dispatch(action, { depth: depth + 1, budget });
+    };
+    if (this.initializing > 0) this.deferred.push(() => this.guard(run, send));
+    else send();
+  }
+
+  private guard(run: HookRun, call: () => unknown): void {
     const outer = this.running;
-    this.running = chain + 1;
+    this.running = run;
     try {
       const result = call();
       if (result !== undefined) {
-        Promise.resolve(result).catch((error) => this.report(componentId, handler, hook, error));
+        Promise.resolve(result).catch((error) => this.report(run, error));
       }
     } catch (error) {
-      this.report(componentId, handler, hook, error);
+      this.report(run, error);
     } finally {
       this.running = outer;
     }
   }
 
-  private report(
-    componentId: string,
-    handler: AttachableHandler,
-    hook: HandlerHook,
-    error: unknown,
-  ): void {
+  private report({ componentId, handler, hook }: HookRun, error: unknown): void {
     const info = { componentId, handlerType: handler.definition.type, hook, error };
     if (!this.options.onError) {
       logHandlerError(info);
       return;
     }
     try {
-      this.options.onError(info);
+      const result: unknown = this.options.onError(info);
+      if (result !== undefined) Promise.resolve(result).catch(() => logHandlerError(info));
     } catch {
       logHandlerError(info);
     }
   }
+}
+
+function newChain(): HandlerChain {
+  return { depth: 0, budget: { used: 0, reported: false } };
 }
 
 function isComponentState(value: unknown): value is ComponentState {

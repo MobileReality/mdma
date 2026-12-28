@@ -200,7 +200,7 @@ onExpire: escalate-ticket
 
 3. **Action dispatch** -- When an `ACTION_TRIGGERED` action targets the component, the handler's `onAction(ctx, actionId, payload)` runs. Other action types carry no action ID and do not reach `onAction`; to observe them, subscribe to `store.getEventBus()`.
 
-4. **State change** -- After the component's values change (from any action, or because a data source no longer offers the selected option), `onStateChange(ctx, newState)` runs with a copy of the new state. An action that leaves the values as they were does not trigger it.
+4. **State change** -- After the component's values change (from any action, or because a data source no longer offers the selected option), `onStateChange(ctx, newState)` runs with a copy of the new state. An action that leaves the values as they were (compared by content) does not trigger it.
 
 A `type: custom` block uses the handler registered under its `name`, and `initialize` receives the block's `props`. Every other block uses the handler registered under its `type`, and `initialize` receives the whole component.
 
@@ -223,12 +223,13 @@ A `type: custom` block uses the handler registered under its `name`, and `initia
   });
   ```
 
-- **A handler that dispatches** sees the update applied as soon as `ctx.dispatch` returns. If handlers keep triggering each other, the chain ends after 10 actions: the next action is still applied, but no handler runs for it, and `onHandlerError` receives a `HandlerChainLimitError`. The chain continues across `await` and timers, so for repeated work dispatch from one loop or `setInterval` instead of letting each action trigger the next.
+- **A handler that dispatches** sees the update applied as soon as `ctx.dispatch` returns. If handlers keep triggering each other, the store stops calling them after 10 actions in a row, or after 1000 actions in one burst: further actions are still applied, but no handler runs for them, and `onHandlerError` receives a `HandlerChainLimitError`. The count of actions in a row continues across `await` and timers, so for repeated work dispatch from one loop or `setInterval` instead of letting each action trigger the next.
+- **Use `ctx.dispatch`, not `store.dispatch`.** After an `await`, the store cannot tell a direct `store.dispatch` from an action of your app, so neither the limits above nor the redaction below apply to it.
 - **After `store.dispose()`** no hook runs, and `ctx.dispatch` does nothing.
 
 ### Audit log
 
-Actions dispatched by a handler are logged like any other. Before logging, the store redacts sensitive fields at any depth, and any text that contains a value from a sensitive field or component, even if the handler put it under another key.
+Actions dispatched by a handler are logged like any other. Before logging, the store redacts sensitive fields at any depth, and any text that contains a value from a sensitive field or component, even if the handler put it under another key. Values shorter than 4 characters are matched only as a whole, and booleans are not matched. Every value a sensitive field had while the document was open counts, so unrelated text that happens to match is redacted too.
 
 ## The AttachableContext
 

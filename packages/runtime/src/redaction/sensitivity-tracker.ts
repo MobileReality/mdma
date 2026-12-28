@@ -1,10 +1,15 @@
-import type { MdmaBlock } from '@mobile-reality/mdma-spec';
+import type { MdmaBlock, StoreAction } from '@mobile-reality/mdma-spec';
 import type { ComponentState } from '../attachable/registry.js';
-import { serializeFiles } from '../core/serialize-files.js';
 import { hashValue } from './hash.js';
 
 /** Shorter values match only as a whole: inside other text they would match almost anything. */
 const MIN_EMBEDDED_LENGTH = 4;
+
+/** Where a component definition carries user or business data rather than structure. */
+const CONTENT_KEYS = ['data', 'props', 'content', 'body', 'headers', 'url'];
+
+/** Who approved is the point of the audit entry, so it is not treated as sensitive content. */
+const APPROVER_KEYS = new Set(['approvedBy', 'deniedBy']);
 
 /**
  * Redacts what handlers dispatch. A handler can copy a sensitive value under any key and dispatch
@@ -27,12 +32,39 @@ export class SensitivityTracker {
         if (column.sensitive) this.fields.add(column.key);
       }
     }
+    for (const [key, content] of Object.entries(component)) {
+      if (CONTENT_KEYS.includes(key)) this.collect(content, component.sensitive);
+    }
+  }
+
+  /** Must run before handlers see the action. */
+  trackAction(action: StoreAction): void {
+    const wholeComponent = this.components.has(action.componentId);
+    switch (action.type) {
+      case 'FIELD_CHANGED':
+        this.collect(action.value, wholeComponent || this.fields.has(action.field));
+        break;
+      case 'ACTION_TRIGGERED':
+        this.collect(action.payload, wholeComponent);
+        break;
+      case 'INTEGRATION_CALLED':
+        this.collect(action.result, wholeComponent);
+        break;
+      case 'APPROVAL_DENIED':
+        this.collect(action.reason, wholeComponent);
+        break;
+    }
+  }
+
+  trackRows(componentId: string, rows: unknown[]): void {
+    this.collect(rows, this.components.has(componentId));
   }
 
   trackValues(state: ComponentState): void {
     const wholeComponent = this.components.has(state.id);
     for (const [field, value] of Object.entries(state.values)) {
-      if (wholeComponent || this.fields.has(field)) this.collect(serializeFiles(value));
+      if (state.type === 'approval-gate' && APPROVER_KEYS.has(field)) continue;
+      this.collect(value, wholeComponent || this.fields.has(field));
     }
   }
 
@@ -86,19 +118,33 @@ export class SensitivityTracker {
   }
 
   private isSensitiveText(text: string): boolean {
-    if (this.values.has(text)) return true;
+    if (this.values.has(text.trim())) return true;
     for (const value of this.values) {
       if (value.length >= MIN_EMBEDDED_LENGTH && text.includes(value)) return true;
     }
     return false;
   }
 
-  private collect(value: unknown): void {
+  /** Collects every text in `value` when `sensitive`, otherwise only what sits under a sensitive key. */
+  private collect(
+    value: unknown,
+    sensitive: boolean,
+    seen = { sensitive: new Set<unknown>(), other: new Set<unknown>() },
+  ): void {
     if (typeof value === 'string' || typeof value === 'number') {
       const text = String(value).trim();
-      if (text) this.values.add(text);
-    } else if (typeof value === 'object' && value !== null) {
-      for (const item of Object.values(value)) this.collect(item);
+      if (sensitive && text) this.values.add(text);
+      return;
+    }
+    const visited = sensitive ? seen.sensitive : seen.other;
+    if (typeof value !== 'object' || value === null || visited.has(value)) return;
+    visited.add(value);
+    if (typeof File !== 'undefined' && value instanceof File) {
+      this.collect(value.name, sensitive);
+      return;
+    }
+    for (const [key, item] of Object.entries(value)) {
+      this.collect(item, sensitive || this.fields.has(key), seen);
     }
   }
 }

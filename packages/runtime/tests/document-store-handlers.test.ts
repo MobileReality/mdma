@@ -76,6 +76,7 @@ function setField(componentId: string, field: string, value: unknown) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -383,7 +384,7 @@ describe('failing handlers', () => {
     expect(errors.map((e) => e.hook).sort()).toEqual(['initialize', 'onAction', 'onStateChange']);
   });
 
-  it('logs failures without the message, also when onHandlerError itself throws', () => {
+  it('logs failures without the message, also when onHandlerError itself fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const leak = handler('button', {
       onAction: () => {
@@ -393,8 +394,11 @@ describe('failing handlers', () => {
 
     storeWith(makeAst(button), [leak], { onHandlerError: undefined }).store.dispatch(click);
     storeWith(makeAst(button), [leak], { onHandlerError: fail }).store.dispatch(click);
+    storeWith(makeAst(button), [leak], { onHandlerError: async () => fail() }).store.dispatch(
+      click,
+    );
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(3));
 
-    expect(consoleError).toHaveBeenCalledTimes(2);
     for (const [line] of consoleError.mock.calls) {
       expect(line).toContain('TypeError');
       expect(line).toContain('my-button');
@@ -482,6 +486,63 @@ describe('handlers that dispatch', () => {
     expect(onAction).toHaveBeenCalledTimes(CHAIN_LIMIT + 1);
   });
 
+  it.each([
+    ['numbers', (n: number) => n + 1],
+    ['lists', (n: number) => [n]],
+  ])('bounds a handler that derives several %s that never settle', (_name, next) => {
+    let runs = 0;
+    const { store, errors } = storeWith(makeAst(form('f', { name: 'n' })), [
+      handler('form', {
+        onStateChange: (ctx) => {
+          runs++;
+          for (const field of ['a', 'b', 'c', 'd']) ctx.dispatch(setField('f', field, next(runs)));
+        },
+      }),
+    ]);
+
+    store.dispatch(setField('f', 'n', 0));
+
+    expect(runs).toBeLessThan(1100);
+    expect(store.getEventLog().size()).toBeLessThan(1100);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('settles when a handler derives equal lists', () => {
+    const { store, errors } = storeWith(makeAst(form('f', { name: 'n' })), [
+      handler('form', {
+        onStateChange: (ctx, state) => {
+          ctx.dispatch(setField('f', 'rows', [{ n: state.values.n }]));
+          ctx.dispatch(setField('f', 'errors', []));
+        },
+      }),
+    ]);
+
+    store.dispatch(setField('f', 'n', 1));
+
+    expect(store.getComponentState('f')?.values).toEqual({ n: 1, rows: [{ n: 1 }], errors: [] });
+    expect(errors).toEqual([]);
+  });
+
+  it('lets one hook keep dispatching over time', () => {
+    vi.useFakeTimers();
+    const onStateChange = vi.fn();
+    const { store, errors } = storeWith(makeAst(button), [
+      handler('button', {
+        onAction: (ctx) => {
+          let tick = 0;
+          setInterval(() => ctx.dispatch(setField('my-button', 'tick', ++tick)), 1000);
+        },
+        onStateChange,
+      }),
+    ]);
+    store.dispatch(click);
+
+    vi.advanceTimersByTime(1500 * 1000);
+
+    expect(onStateChange).toHaveBeenCalledTimes(1500);
+    expect(errors).toEqual([]);
+  });
+
   it('starts a new chain for every host action', () => {
     const { store, errors } = storeWith(makeAst(button), [
       handler('button', {
@@ -508,6 +569,21 @@ describe('handlers that dispatch', () => {
 
     expect(created.getComponentState('f')?.values.a).toBe('from button');
     expect(updated.getComponentState('f')?.values.a).toBe('from button');
+  });
+
+  it('delivers what a handler dispatches on the store during updateAst', () => {
+    const { store } = storeWith(makeAst(), [
+      handler('button', {
+        initialize: () => {
+          store.dispatch(setField('f', 'a', 'from button'));
+          return initialized({});
+        },
+      }),
+    ]);
+
+    store.updateAst(makeAst(button, form('f', { name: 'a' })));
+
+    expect(store.getComponentState('f')?.values.a).toBe('from button');
   });
 
   it('keeps onStateChange in order when a subscriber dispatches', () => {
@@ -641,6 +717,118 @@ describe('audit log of handler actions', () => {
       redacted: true,
       payload: { actionId: hashValue('go'), payload: hashValue({ to: secret }) },
     });
+  });
+
+  const copyPayload = handler('button', {
+    onAction: (ctx, _actionId, payload) =>
+      ctx.dispatch({
+        type: 'INTEGRATION_CALLED',
+        componentId: 'other',
+        integrationId: 'copy',
+        result: { copy: Object.values(payload as object) },
+      }),
+  });
+
+  it('redacts what a handler copies out of an action payload', () => {
+    const other = { ...button, id: 'other' };
+    const { store: sensitive } = storeWith(makeAst({ ...button, sensitive: true }, other), [
+      copyPayload,
+    ]);
+    const { store: field } = storeWith(makeAst(button, other, contact), [copyPayload]);
+
+    sensitive.dispatch({ ...click, payload: { pin: secret } });
+    field.dispatch({ ...click, payload: { email: secret } });
+
+    expect(logged(sensitive)).not.toContain(secret);
+    expect(JSON.stringify(field.getEventLog().entries()[1])).not.toContain(secret);
+  });
+
+  it('redacts cells of sensitive table columns, inline and from a data source', async () => {
+    const columns = [
+      { key: 'ssn', header: 'SSN', sensitive: true },
+      { key: 'city', header: 'City' },
+    ];
+    const tables = makeAst(
+      { id: 'inline', type: 'table', columns, data: [{ ssn: '123-45-6789', city: 'Warsaw' }] },
+      { id: 'remote', type: 'table', columns, data: { source: 'people' } },
+      button,
+    );
+    const { store } = storeWith(
+      tables,
+      [
+        handler('button', {
+          onAction: (ctx) =>
+            ctx.dispatch({
+              ...click,
+              componentId: 'inline',
+              payload: {
+                rows: [
+                  ['123-45-6789', 'Warsaw'],
+                  ['987-65-4321', 'Gdynia'],
+                ],
+              },
+            }),
+        }),
+      ],
+      { dataSources: { people: [{ ssn: '987-65-4321', city: 'Gdynia' }] } },
+    );
+    await store.resolveAllData();
+    store.dispatch(click);
+
+    const text = JSON.stringify(store.getEventLog().entries().at(-1));
+    expect(text).toContain('Warsaw');
+    expect(text).toContain('Gdynia');
+    expect(text).not.toContain('123-45-6789');
+    expect(text).not.toContain('987-65-4321');
+  });
+
+  it('redacts a short value copied with its spaces', () => {
+    const { store } = storeWith(makeAst(contact, button), [
+      handler('button', {
+        onAction: (ctx) => ctx.dispatch(setField('my-button', 'copy', ctx.getState().email)),
+      }),
+    ]);
+    store.dispatch(setField('f', 'email', '12 '));
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries()[2].payload.value).toBe(hashValue('12 '));
+  });
+
+  it('logs who approved a sensitive gate every time', () => {
+    const { store } = storeWith(
+      makeAst({ id: 'gate', type: 'approval-gate', title: 'T', sensitive: true }),
+      [],
+    );
+    const approve = {
+      type: 'APPROVAL_GRANTED',
+      componentId: 'gate',
+      actor: { id: 'jan' },
+    } as const;
+
+    store.dispatch(approve);
+    store.dispatch(approve);
+
+    expect(
+      store
+        .getEventLog()
+        .entries()
+        .map((e) => [e.actor?.id, e.redacted]),
+    ).toEqual([
+      ['jan', true],
+      ['jan', true],
+    ]);
+  });
+
+  it('accepts cyclic initial values on a sensitive component', () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    const { store, errors } = storeWith(makeAst({ ...button, sensitive: true }), [
+      handler('button', { initialize: () => initialized({ cyclic }) }),
+    ]);
+
+    expect(store.getComponentState('my-button')?.values.cyclic).toBe(cyclic);
+    expect(errors).toEqual([]);
   });
 
   it('leaves actions without sensitive content readable', () => {

@@ -12,7 +12,11 @@ import { serializeFiles } from './serialize-files.js';
 import { redactPayload, type RedactionContext } from '../redaction/redactor.js';
 import { PolicyEngine, createDefaultPolicy } from '../policy/policy-engine.js';
 import type { AttachableRegistry, ComponentState } from '../attachable/registry.js';
-import { HandlerRunner, type HandlerErrorInfo } from '../attachable/handler-runner.js';
+import {
+  HandlerRunner,
+  type HandlerChain,
+  type HandlerErrorInfo,
+} from '../attachable/handler-runner.js';
 import { SensitivityTracker } from '../redaction/sensitivity-tracker.js';
 import {
   DataSourceManager,
@@ -109,7 +113,10 @@ export function createDocumentStore(
   const dataManager = new DataSourceManager({
     dataSources: toDataSourceMap(options.dataSources),
     onChange: notify,
-    onResolved: clearStaleOptionValue,
+    onResolved: (key, rows, meta) => {
+      if (handlers) sensitivity.trackRows(key, rows);
+      clearStaleOptionValue(key, rows, meta);
+    },
     onLog: ({ key, eventType, payload }) => {
       if (disposed) return;
       eventLog.append({ eventType, componentId: key, payload, redacted: false });
@@ -179,7 +186,7 @@ export function createDocumentStore(
     }
     if (state.bindings[slot.field] === current) delete state.bindings[slot.field];
     dataManager.onBindingsChanged(state.bindings);
-    if (!disposed) handlers?.stateChanged(comp, handlers.currentChain);
+    if (!disposed) handlers?.stateChanged(comp);
   }
 
   function unregisterComponentDataSlots(id: string) {
@@ -293,7 +300,7 @@ export function createDocumentStore(
     }
   });
 
-  function logAction(action: StoreAction, chain: number) {
+  function logAction(action: StoreAction, chain?: HandlerChain) {
     const eventTypeMap: Record<StoreAction['type'], EventType> = {
       FIELD_CHANGED: 'field_changed',
       ACTION_TRIGGERED: 'action_triggered',
@@ -308,13 +315,13 @@ export function createDocumentStore(
     payload.componentId = undefined;
 
     // `redactPayload` throws for a sensitive component, so its handlers could never run
-    if (handlers && (chain > 0 || sensitivity.isSensitiveComponent(action.componentId))) {
+    if (handlers && (chain || sensitivity.isSensitiveComponent(action.componentId))) {
       const changedField = action.type === 'FIELD_CHANGED' ? action.field : undefined;
       eventLog.append({
         eventType: eventTypeMap[action.type],
         componentId: action.componentId,
         ...sensitivity.redact(payload, action.componentId, changedField),
-        actor: 'actor' in action ? sensitivity.redactValue(action.actor) : undefined,
+        actor: handlerActor(action, chain),
       });
       return;
     }
@@ -344,8 +351,15 @@ export function createDocumentStore(
     });
   }
 
-  /** `chain` is 0 for the host's own actions and counts up for those handlers dispatch. */
-  function applyAction(action: StoreAction, chain: number) {
+  /** The host vouches for its actor; a handler may have filled one in from sensitive values. */
+  function handlerActor(action: StoreAction, chain?: HandlerChain) {
+    if (!('actor' in action)) return undefined;
+    return chain ? sensitivity.redactValue(action.actor) : action.actor;
+  }
+
+  function applyAction(action: StoreAction, chain?: HandlerChain) {
+    if (handlers) sensitivity.trackAction(action);
+
     // Log the action
     logAction(action, chain);
 
@@ -416,7 +430,7 @@ export function createDocumentStore(
   function runHandlers(
     action: StoreAction,
     previous: Pick<ComponentState, 'values' | 'touched'> | undefined,
-    chain: number,
+    chain?: HandlerChain,
   ) {
     const comp = state.components.get(action.componentId);
     if (!handlers || disposed || !comp || !previous) return;
@@ -424,8 +438,7 @@ export function createDocumentStore(
       handlers.actionTriggered(action, chain);
       return;
     }
-    if (comp.touched === previous.touched && sameValues(comp.values, previous.values)) return;
-    sensitivity.trackValues(comp);
+    if (comp.touched === previous.touched && isSameData(comp.values, previous.values)) return;
     handlers.stateChanged(comp, chain);
   }
 
@@ -447,7 +460,8 @@ export function createDocumentStore(
     },
 
     dispatch(action) {
-      applyAction(action, handlers?.currentChain ?? 0);
+      if (handlers) handlers.dispatch(action);
+      else applyAction(action);
     },
 
     subscribe(listener) {
@@ -591,13 +605,21 @@ export function createDocumentStore(
   return store;
 }
 
-function sameValues(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  if (a === b) return true;
+/** Compares plain data by content, so a handler that recomputes an equal list changes nothing. */
+function isSameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!isPlainData(a) || !isPlainData(b) || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
+    keys.every((key) => Object.hasOwn(b, key) && isSameData(a[key], b[key]))
   );
+}
+
+function isPlainData(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return Array.isArray(value) || prototype === Object.prototype || prototype === null;
 }
 
 function isMdmaBlock(node: unknown): node is MdmaBlock {
