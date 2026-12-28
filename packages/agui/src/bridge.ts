@@ -2,6 +2,7 @@ import type { AttachableRegistry, DocumentStore } from '@mobile-reality/mdma-run
 import type { MdmaRoot, StoreAction } from '@mobile-reality/mdma-spec';
 import { containsMdma } from './contains-mdma.js';
 import {
+  type AgentRun,
   type Decision,
   type ParkedInterrupts,
   type ResumeInFlight,
@@ -60,6 +61,7 @@ interface MdmaSource {
   /** Parse now (complete text) vs. throttle (mid-stream). */
   immediate: boolean;
   origin: MdmaSourceOrigin;
+  run: AgentRun;
 }
 
 const ACTION_TYPES = new Set<StoreAction['type']>([
@@ -199,6 +201,8 @@ interface PendingBuffer {
   applied: number;
   /** Channel the latest text arrived on — surfaced on the rendered `MdmaMessageState`. */
   origin: MdmaSourceOrigin;
+  /** The run that streamed the latest text. */
+  run: AgentRun;
 }
 
 /**
@@ -229,6 +233,8 @@ export function createMdmaAgentBridge(
   /** How many parked sets are gone, so that an action can tell whether it outlived one. */
   let retiredSets = 0;
   let actionSeq = 0;
+  /** Runs that have not ended yet, by {@link runKey}. */
+  const openRuns = new WeakMap<object, AgentRun>();
   /** Agent shared state (Phase 4) — hydrates new MDMA stores; updated by STATE_SNAPSHOT/DELTA. */
   let sharedState: MdmaSharedState = {};
 
@@ -297,6 +303,26 @@ export function createMdmaAgentBridge(
       void handleAction(action as MdmaActionEvent, state.messageId);
     });
     actionUnsubs.set(state.messageId, unsub);
+  }
+
+  /**
+   * The AG-UI client passes the same `input` object with every event of one `runAgent` call, which
+   * keeps overlapping runs apart. An agent that passes none is taken to run once at a time.
+   */
+  function runKey(params: unknown): object {
+    return (params as { input?: object } | undefined)?.input ?? agent;
+  }
+
+  function runOf(params: unknown): AgentRun {
+    const key = runKey(params);
+    const run = openRuns.get(key) ?? Symbol('run');
+    openRuns.set(key, run);
+    return run;
+  }
+
+  /** Forget a run that ended, because one stream can carry several runs with the same `input`. */
+  function endRun(params: unknown): void {
+    openRuns.delete(runKey(params));
   }
 
   function setParked(next: ParkedInterrupts): void {
@@ -414,6 +440,7 @@ export function createMdmaAgentBridge(
     const parkedAtAction = parked;
     const resumingAtAction = resuming;
     const retiredAtAction = retiredSets;
+    const documentRun = pending.get(messageId)?.run;
     const { componentId } = action;
     const isRepeated = repeatsResumed(resumingAtAction, componentId, messageId);
     const decision = await options.onAction?.(action, state);
@@ -440,10 +467,12 @@ export function createMdmaAgentBridge(
       return;
     }
 
-    // Only the set an action was meant for may take it without naming its component.
+    // Only the set an action was meant for may take it without naming its component: the one parked
+    // when it was taken, or else the one its document's own run parked on afterwards.
     const isMeantForParked = isNewDocument
       ? parked === resumingAtAction?.next
-      : retiredSets === retiredAtAction;
+      : retiredSets === retiredAtAction &&
+        (parked === parkedAtAction || parked.run === documentRun);
     const matched = isMeantForParked
       ? matchInterrupts(parked, componentId, isRendered, isNewDocument || undefined)
       : matchNamedInterrupts(parked, componentId);
@@ -487,10 +516,11 @@ export function createMdmaAgentBridge(
     closing = finished;
     if (finished) retiredSets += 1;
     if (params.outcome === 'interrupt' && Array.isArray(params.interrupts)) {
-      setParked(parkInterrupts(params.interrupts));
+      setParked(parkInterrupts(params.interrupts, runOf(params)));
     } else if (parked.all.length > 0) {
       setParked(parkInterrupts([]));
     }
+    endRun(params);
     if (finished) {
       finished.next = parked;
       // The AG-UI client registers the new interrupts only after every subscriber has seen
@@ -506,17 +536,18 @@ export function createMdmaAgentBridge(
    * on. Text events and `CUSTOM` events both funnel through here — the only difference they carry
    * is the `origin` tag and whether to parse immediately.
    */
-  function ingest({ messageId, text, immediate, origin }: MdmaSource): void {
+  function ingest({ messageId, text, immediate, origin, run }: MdmaSource): void {
     if (disposed || !containsMdma(text)) return;
 
     let buf = pending.get(messageId);
     if (!buf) {
-      buf = { latest: text, lastParseAt: 0, timer: null, seq: 0, applied: 0, origin };
+      buf = { latest: text, lastParseAt: 0, timer: null, seq: 0, applied: 0, origin, run };
       pending.set(messageId, buf);
       resuming?.newMessageIds.add(messageId);
     } else {
       buf.latest = text;
       buf.origin = origin;
+      buf.run = run;
     }
 
     if (immediate) {
@@ -545,7 +576,7 @@ export function createMdmaAgentBridge(
    * markdown }` — and hands it to `ingest`. A stable `messageId` is required to stream a `CUSTOM`
    * document across events; when omitted, each event mints its own id (fine for one-shot delivery).
    */
-  function ingestCustom(event: AguiCustomEvent): void {
+  function ingestCustom(event: AguiCustomEvent, run: AgentRun): void {
     if (disposed || event.name !== MDMA_CUSTOM_EVENT_NAME) return;
 
     let messageId: string | undefined;
@@ -565,6 +596,7 @@ export function createMdmaAgentBridge(
       text,
       immediate: true,
       origin: 'custom',
+      run,
     });
   }
 
@@ -665,6 +697,7 @@ export function createMdmaAgentBridge(
         text: params.textMessageBuffer,
         immediate: false,
         origin: 'text',
+        run: runOf(params),
       }),
     // The end buffer is the COMPLETE message, so parse it immediately — this is what guarantees
     // the final render isn't a truncated tail (content events never carry the last delta).
@@ -674,9 +707,10 @@ export function createMdmaAgentBridge(
         text: params.textMessageBuffer,
         immediate: true,
         origin: 'text',
+        run: runOf(params),
       }),
     // Out-of-band MDMA delivery (Option B): a CUSTOM event carrying MDMA on a dedicated channel.
-    onCustomEvent: (params) => ingestCustom(params.event),
+    onCustomEvent: (params) => ingestCustom(params.event, runOf(params)),
     // Agentic activity feed (Phase 2): tool calls, run steps, and reasoning — observational only.
     onToolCallStartEvent: onToolStart,
     onToolCallArgsEvent: onToolArgs,
@@ -693,7 +727,10 @@ export function createMdmaAgentBridge(
     // `onRunErrorEvent` is the real `@ag-ui/client` failure callback; `onRunFailedEvent` covers
     // older peer versions — declaring both keeps the flush firing across the supported range.
     onRunFinishedEvent: (params) => onRunFinished(params as AguiRunFinishedParams),
-    onRunErrorEvent: () => flush(),
+    onRunErrorEvent: (params) => {
+      endRun(params);
+      return flush();
+    },
     onRunFailedEvent: () => flush(),
   };
 
