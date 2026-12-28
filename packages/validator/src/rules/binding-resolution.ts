@@ -61,7 +61,7 @@ function checkBinding(
   if (targets.components.has(root)) {
     const subNames = targets.components.get(root);
     if (!subName || !subNames || subNames.has(subName)) return null;
-    const nearSubName = findNearMatch(subName, subNames);
+    const nearSubName = findNearMatch(subName, subNames, { strict: mayBeHostData });
     if (!nearSubName && mayBeHostData) return null;
     return {
       severity: 'warning',
@@ -71,12 +71,16 @@ function checkBinding(
 
   if (targets.names.has(root)) return null;
 
+  const allTargetsKnown = subName ? targets.allComponentsKnown : targets.allNamesKnown;
+  const isCertain = allTargetsKnown && !mayBeHostData;
+
   // A component is often named after the value it shows (`id: order-history`, `{{order_history}}`),
   // so its ID is a likely target only for a dotted path from another component
   const otherIds = [...targets.components.keys()].filter((id) => id !== binding.componentId);
-  const nearMatch = findNearMatch(root, subName ? [...targets.names, ...otherIds] : targets.names);
-  const allTargetsKnown = subName ? targets.allComponentsKnown : targets.allNamesKnown;
-  if (!nearMatch && (mayBeHostData || !allTargetsKnown)) return null;
+  const nearMatch = findNearMatch(root, subName ? [...targets.names, ...otherIds] : targets.names, {
+    strict: !isCertain,
+  });
+  if (!nearMatch && !isCertain) return null;
 
   return {
     severity: 'warning',

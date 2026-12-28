@@ -1,10 +1,20 @@
 const MIN_TYPO_LENGTH = 5;
 
-export function findNearMatch(name: string, known: Iterable<string>): string | undefined {
+/**
+ * `strict` accepts only swapped characters or different case and separators. Any other single
+ * edit often separates two real names (`contact_name`/`contract_name`), so it is good enough
+ * for a suggestion but not as evidence of a typo.
+ */
+export function findNearMatch(
+  name: string,
+  known: Iterable<string>,
+  { strict }: { strict: boolean },
+): string | undefined {
+  const target = normalize(name);
   const candidates = [...known].filter((candidate) => candidate !== name);
   return (
-    candidates.find((candidate) => normalize(candidate) === normalize(name)) ??
-    candidates.find((candidate) => isSingleTypo(normalize(name), normalize(candidate)))
+    candidates.find((candidate) => normalize(candidate) === target) ??
+    candidates.find((candidate) => isSingleTypo(target, normalize(candidate), strict))
   );
 }
 
@@ -12,12 +22,7 @@ function normalize(name: string): string {
   return name.toLowerCase().replace(/[-_]/g, '');
 }
 
-/**
- * One swapped, missing, extra or wrong character. Names that differ in a digit or in their first
- * or last character are usually different names (`step1`/`step2`, `order`/`orders`,
- * `approver`/`approved`), so only a swap counts there.
- */
-function isSingleTypo(a: string, b: string): boolean {
+function isSingleTypo(a: string, b: string, strict: boolean): boolean {
   if (Math.min(a.length, b.length) < MIN_TYPO_LENGTH) return false;
   if (a.replace(/\D/g, '') !== b.replace(/\D/g, '')) return false;
 
@@ -33,6 +38,5 @@ function isSingleTypo(a: string, b: string): boolean {
   const restA = a.slice(start, endA);
   const restB = b.slice(start, endB);
   const isSwap = restA.length === 2 && restB.length === 2 && restA === restB[1] + restB[0];
-  if (isSwap) return true;
-  return restA.length <= 1 && restB.length <= 1 && a[0] === b[0] && a.at(-1) === b.at(-1);
+  return isSwap || (!strict && restA.length <= 1 && restB.length <= 1);
 }

@@ -54,6 +54,11 @@ describe('unresolved bindings', () => {
     },
   );
 
+  it('suggests a name with one wrong character once all names are known', () => {
+    const [issue] = findings(callout('{{user_emal}}'), { priorMessages: [FORM] });
+    expect(issue.message).toContain('did you mean "user_email"');
+  });
+
   it('reports an unknown field of a form in the document', () => {
     const issues = findings(`${FORM}\n\n${callout('{{user-form.phone}}')}`);
     expect(issues).toHaveLength(1);
@@ -61,12 +66,16 @@ describe('unresolved bindings', () => {
   });
 
   describe('when nothing is said about earlier messages', () => {
-    it.each(['{{severity}}', '{{incident-form.severity}}', '{{user_emails}}', '{{user_email2}}'])(
-      'does not report %s',
-      (binding) => {
-        expect(findings(`${FORM}\n\n${callout(binding)}`)).toHaveLength(0);
-      },
-    );
+    it.each([
+      '{{severity}}',
+      '{{incident-form.severity}}',
+      '{{user_emails}}',
+      '{{user_email2}}',
+      '{{used_email}}',
+      '{{users-form.user_email}}',
+    ])('does not report %s', (binding) => {
+      expect(findings(`${FORM}\n\n${callout(binding)}`)).toHaveLength(0);
+    });
   });
 
   describe('with priorMessages', () => {

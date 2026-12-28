@@ -354,7 +354,7 @@ content: "Warning: this is dangerous"
 
 **Binding typos** -- A binding like `{{user_eamil}}` (typo) will silently resolve to `undefined`. The validator's `binding-resolution` rule warns about it. What it can report depends on what you tell it about earlier messages:
 
-- By default it reports likely typos of a name in the document, and unknown fields of a form or table in the document. Any other unknown name may belong to an earlier message, so it is not reported.
+- By default it reports likely typos of a name in the document (swapped letters, or different case or separators), and unknown fields of a form or table in the document. Any other unknown name may belong to an earlier message, so it is not reported.
 - With `priorMessages` (the earlier assistant messages, or `[]` if there are none) it reports every binding whose target is in neither the document nor those messages. `validateConversation` does this for you.
 - With `priorComponentIds` it accepts bindings to those components, and reports other `{{component.field}}` bindings.
 
