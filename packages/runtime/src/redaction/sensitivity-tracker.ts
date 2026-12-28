@@ -19,7 +19,11 @@ const APPROVER_KEYS = new Set(['approvedBy', 'deniedBy']);
 export class SensitivityTracker {
   private readonly components = new Set<string>();
   private readonly fields = new Set<string>();
+  /** Fields a handler copied a sensitive value into, as `copyKey`. */
+  private readonly copies = new Set<string>();
   private readonly values = new Set<string>();
+  /** What to look for inside other text: each value as typed, JSON-escaped and URL-encoded. */
+  private readonly fragments = new Set<string>();
 
   trackComponent(component: MdmaBlock['component']): void {
     if (component.sensitive) this.components.add(component.id);
@@ -42,7 +46,7 @@ export class SensitivityTracker {
     const wholeComponent = this.components.has(action.componentId);
     switch (action.type) {
       case 'FIELD_CHANGED':
-        this.collect(action.value, wholeComponent || this.fields.has(action.field));
+        this.collect(action.value, wholeComponent || this.isSensitiveField(action));
         break;
       case 'ACTION_TRIGGERED':
         this.collect(action.payload, wholeComponent);
@@ -68,6 +72,15 @@ export class SensitivityTracker {
     }
   }
 
+  /** From then on the field is redacted for host actions too: the user may edit the copy. */
+  markCopy(componentId: string, field: string, value: unknown): void {
+    if (this.contains(value)) this.copies.add(copyKey(componentId, field));
+  }
+
+  isCopy(componentId: string, field: string | undefined): boolean {
+    return field !== undefined && this.copies.has(copyKey(componentId, field));
+  }
+
   isSensitiveComponent(componentId: string): boolean {
     return this.components.has(componentId);
   }
@@ -78,7 +91,8 @@ export class SensitivityTracker {
     changedField?: string,
   ): { payload: Record<string, unknown>; redacted: boolean } {
     const wholeComponent = this.components.has(componentId);
-    const valueIsSensitive = changedField !== undefined && this.fields.has(changedField);
+    const valueIsSensitive =
+      changedField !== undefined && this.isSensitiveField({ componentId, field: changedField });
     const result: Record<string, unknown> = {};
     let redacted = false;
 
@@ -117,12 +131,41 @@ export class SensitivityTracker {
     return value;
   }
 
+  private contains(value: unknown, seen = new Set<unknown>()): boolean {
+    if (typeof value === 'string' || typeof value === 'number') {
+      return this.isSensitiveText(String(value));
+    }
+    if (typeof value !== 'object' || value === null || seen.has(value)) return false;
+    seen.add(value);
+    return Object.entries(value).some(
+      ([key, item]) => this.fields.has(key) || this.contains(item, seen),
+    );
+  }
+
   private isSensitiveText(text: string): boolean {
-    if (this.values.has(text.trim())) return true;
-    for (const value of this.values) {
-      if (value.length >= MIN_EMBEDDED_LENGTH && text.includes(value)) return true;
+    const candidate = text.trim().toLowerCase();
+    if (this.values.has(candidate)) return true;
+    for (const fragment of this.fragments) {
+      if (candidate.includes(fragment)) return true;
     }
     return false;
+  }
+
+  private isSensitiveField({
+    componentId,
+    field,
+  }: { componentId: string; field: string }): boolean {
+    return this.fields.has(field) || this.isCopy(componentId, field);
+  }
+
+  private addValue(text: string): void {
+    const value = text.toLowerCase();
+    if (this.values.has(value)) return;
+    this.values.add(value);
+    if (text.length < MIN_EMBEDDED_LENGTH) return;
+    for (const variant of [text, JSON.stringify(text).slice(1, -1), ...urlEncodings(text)]) {
+      this.fragments.add(variant.toLowerCase());
+    }
   }
 
   /** Collects every text in `value` when `sensitive`, otherwise only what sits under a sensitive key. */
@@ -133,7 +176,7 @@ export class SensitivityTracker {
   ): void {
     if (typeof value === 'string' || typeof value === 'number') {
       const text = String(value).trim();
-      if (sensitive && text) this.values.add(text);
+      if (sensitive && text) this.addValue(text);
       return;
     }
     const visited = sensitive ? seen.sensitive : seen.other;
@@ -146,5 +189,19 @@ export class SensitivityTracker {
     for (const [key, item] of Object.entries(value)) {
       this.collect(item, sensitive || this.fields.has(key), seen);
     }
+  }
+}
+
+function copyKey(componentId: string, field: string): string {
+  return JSON.stringify([componentId, field]);
+}
+
+function urlEncodings(text: string): string[] {
+  try {
+    const component = encodeURIComponent(text);
+    return [component, component.replaceAll('%20', '+'), encodeURI(text)];
+  } catch {
+    // a lone surrogate cannot be encoded, so it cannot end up in a URL either
+    return [];
   }
 }

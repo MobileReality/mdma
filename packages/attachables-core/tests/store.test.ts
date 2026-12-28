@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import type { MdmaRoot } from '@mobile-reality/mdma-spec';
-import { MdmaComponentSchema } from '@mobile-reality/mdma-spec';
 import {
   AttachableRegistry,
-  createDocumentStore,
   type DocumentStoreOptions,
+  createDocumentStore,
 } from '@mobile-reality/mdma-runtime';
+import type { MdmaRoot } from '@mobile-reality/mdma-spec';
+import { MdmaComponentSchema } from '@mobile-reality/mdma-spec';
+import { describe, expect, it } from 'vitest';
 import { registerAllCoreAttachables } from '../src/index.js';
 
 const components = [

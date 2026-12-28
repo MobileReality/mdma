@@ -1,15 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AttachableDefinition, MdmaRoot, Policy } from '@mobile-reality/mdma-spec';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  AttachableRegistry,
-  createDocumentStore,
-  hashValue,
-  PolicyViolationError,
   type AttachableContext,
   type AttachableHandler,
+  AttachableRegistry,
   type ComponentState,
   type DocumentStoreOptions,
   type HandlerErrorInfo,
+  PolicyViolationError,
+  createDocumentStore,
+  hashValue,
 } from '../src/index.js';
 
 const CHAIN_LIMIT = 10;
@@ -486,6 +486,24 @@ describe('handlers that dispatch', () => {
     expect(onAction).toHaveBeenCalledTimes(CHAIN_LIMIT + 1);
   });
 
+  it('does not hand a forwarded action back to the handler that forwards it', () => {
+    const onAction = vi.fn((ctx: AttachableContext, actionId: string, payload: unknown) =>
+      ctx.dispatch({
+        type: 'ACTION_TRIGGERED',
+        componentId: ctx.componentId,
+        actionId,
+        payload,
+      }),
+    );
+    const { store, errors } = storeWith(makeAst(button), [handler('button', { onAction })]);
+
+    store.dispatch(click);
+
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(store.getEventLog().size()).toBe(2);
+    expect(errors).toEqual([]);
+  });
+
   it.each([
     ['numbers', (n: number) => n + 1],
     ['lists', (n: number) => [n]],
@@ -598,6 +616,21 @@ describe('handlers that dispatch', () => {
     store.dispatch(setField('f', 'a', 1));
 
     expect(seen).toEqual([1, 2]);
+  });
+
+  it('runs no hook after dispose', () => {
+    const hook = vi.fn();
+    const { store } = storeWith(makeAst(button), [
+      handler('button', { onAction: hook, onStateChange: hook }),
+      handler('callout', { initialize: hook }),
+    ]);
+
+    store.dispose();
+    store.dispatch(click);
+    store.dispatch(setField('my-button', 'x', 1));
+    store.updateAst(makeAst(button, { id: 'c', type: 'callout', content: 'x' }));
+
+    expect(hook).not.toHaveBeenCalled();
   });
 
   it('ignores a late dispatch after dispose', async () => {
@@ -780,6 +813,71 @@ describe('audit log of handler actions', () => {
     expect(text).toContain('Gdynia');
     expect(text).not.toContain('123-45-6789');
     expect(text).not.toContain('987-65-4321');
+  });
+
+  it.each([
+    ['JSON', 'Main St 5\n"00-001" Warsaw', (v: string) => JSON.stringify({ body: v })],
+    ['a URL', 'jan+x@example.com', (v: string) => `https://a.b/?e=${encodeURIComponent(v)}`],
+    ['a query', 'Jan Kowalski', (v: string) => new URLSearchParams({ v }).toString()],
+    ['another case', 'Jan Kowalski', (v: string) => v.toUpperCase()],
+  ])('redacts a value encoded as %s', (_name, value, encode) => {
+    const { store } = storeWith(makeAst(contact, button), [
+      handler('button', {
+        onAction: (ctx) =>
+          ctx.dispatch(setField('my-button', 'sent', encode(ctx.getState().email as string))),
+      }),
+    ]);
+    store.dispatch(setField('f', 'email', value));
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries()[2]).toMatchObject({
+      redacted: true,
+      payload: { value: hashValue(encode(value)) },
+    });
+  });
+
+  it('keeps redacting a field a handler copied a sensitive value into', () => {
+    const copyInto = handler('button', {
+      initialize: (ctx) => initialized({ copy: ctx.getState().email }),
+      onAction: (ctx) => ctx.dispatch(setField('g', 'contact', ctx.getState().email)),
+    });
+    const { store } = storeWith(
+      makeAst(
+        form('f', { name: 'email', sensitive: true, defaultValue: secret }),
+        form('g', { name: 'contact' }),
+        button,
+      ),
+      [copyInto],
+    );
+    store.dispatch(click);
+
+    store.dispatch(setField('g', 'contact', `${secret}.pl`));
+    store.dispatch(setField('g', 'contact', 'new@x.pl'));
+    store.dispatch(setField('my-button', 'copy', 'new@x.pl'));
+
+    expect(logged(store)).not.toContain(secret);
+    expect(logged(store)).not.toContain('new@x.pl');
+  });
+
+  it('logs an approval by a subscriber as a host action, also inside a hook', () => {
+    const { store } = storeWith(
+      makeAst(contact, button, { id: 'gate', type: 'approval-gate', title: 'T' }),
+      [handler('button', { onAction: (ctx) => ctx.dispatch(setField('my-button', 'x', 1)) })],
+    );
+    store.dispatch(setField('f', 'email', secret));
+    store
+      .getEventBus()
+      .on('FIELD_CHANGED', () =>
+        store.dispatch({ type: 'APPROVAL_GRANTED', componentId: 'gate', actor: { id: secret } }),
+      );
+
+    store.dispatch(click);
+
+    expect(store.getEventLog().entries().at(-1)).toMatchObject({
+      eventType: 'approval_granted',
+      actor: { id: secret },
+    });
   });
 
   it('redacts a short value copied with its spaces', () => {

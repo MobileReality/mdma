@@ -30,10 +30,16 @@ interface ChainBudget {
   reported: boolean;
 }
 
-/** Where a handler-made action stands in its chain. The host's own actions have none. */
+type TriggeredAction = Extract<StoreAction, { type: 'ACTION_TRIGGERED' }>;
+
+/** Links an action to the handler hook it was dispatched in. Other actions have no chain. */
 export interface HandlerChain {
   depth: number;
   budget: ChainBudget;
+  /** False when a subscriber or bus listener dispatched it while a hook was running. */
+  byHandler: boolean;
+  /** The action whose `onAction` dispatched this one. */
+  handling?: TriggeredAction;
 }
 
 interface HookRun {
@@ -41,6 +47,7 @@ interface HookRun {
   handler: AttachableHandler;
   hook: HandlerHook;
   chain: HandlerChain;
+  handling?: TriggeredAction;
 }
 
 class HandlerChainLimitError extends Error {
@@ -65,14 +72,26 @@ export class HandlerRunner {
   private readonly components = new Map<string, MdmaComponent>();
   private initializing = 0;
   private running: HookRun | undefined;
+  private inListener = false;
   private deferred: Array<() => void> = [];
 
   constructor(private readonly options: HandlerRunnerOptions) {}
 
-  /** While a hook runs, a direct `store.dispatch` is treated like `ctx.dispatch` of that hook. */
+  /** While a hook runs, a direct `store.dispatch` counts towards the limits of that hook. */
   dispatch(action: StoreAction): void {
-    if (this.running) this.dispatchFrom(this.running, action);
+    if (this.running) this.dispatchFrom(this.running, action, !this.inListener);
     else this.options.dispatch(action);
+  }
+
+  /** Runs host listeners, whose own dispatches are not the work of the handler that woke them. */
+  callListeners(call: () => void): void {
+    const outer = this.inListener;
+    this.inListener = true;
+    try {
+      call();
+    } finally {
+      this.inListener = outer;
+    }
   }
 
   attach(component: MdmaComponent): void {
@@ -144,35 +163,45 @@ export class HandlerRunner {
     };
   }
 
-  actionTriggered(
-    action: Extract<StoreAction, { type: 'ACTION_TRIGGERED' }>,
-    chain?: HandlerChain,
-  ): void {
-    this.runHook(action.componentId, 'onAction', chain, (handler, ctx) =>
-      handler.onAction?.(ctx, action.actionId, action.payload),
+  actionTriggered(action: TriggeredAction, chain?: HandlerChain): void {
+    const { componentId, actionId, payload } = action;
+    const handling = chain?.handling;
+    // handlers forward the action they are handling to the event bus this way
+    if (handling?.componentId === componentId && handling.actionId === actionId) return;
+    this.runHook(
+      componentId,
+      'onAction',
+      (handler, ctx) => handler.onAction?.(ctx, actionId, payload),
+      chain,
+      action,
     );
   }
 
   stateChanged(state: ComponentState, chain?: HandlerChain): void {
-    this.runHook(state.id, 'onStateChange', chain, (handler, ctx) =>
-      handler.onStateChange?.(ctx, {
-        ...state,
-        values: { ...state.values },
-        errors: [...state.errors],
-      }),
+    this.runHook(
+      state.id,
+      'onStateChange',
+      (handler, ctx) =>
+        handler.onStateChange?.(ctx, {
+          ...state,
+          values: { ...state.values },
+          errors: [...state.errors],
+        }),
+      chain,
     );
   }
 
   private runHook(
     componentId: string,
     hook: 'onAction' | 'onStateChange',
-    chain: HandlerChain = newChain(),
     call: (handler: AttachableHandler, ctx: AttachableContext) => unknown,
+    chain: HandlerChain = newChain(),
+    handling?: TriggeredAction,
   ): void {
     const component = this.components.get(componentId);
     const handler = component && this.find(component)?.handler;
     if (!handler?.[hook]) return;
-    const run: HookRun = { componentId, handler, hook, chain };
+    const run: HookRun = { componentId, handler, hook, chain, handling };
     const { depth, budget } = chain;
     if (depth > MAX_CHAIN_DEPTH || budget.used > MAX_CHAIN_ACTIONS) {
       if (!budget.reported) this.report(run, new HandlerChainLimitError());
@@ -201,11 +230,11 @@ export class HandlerRunner {
       policy,
       getState,
       resolveBinding,
-      dispatch: (action) => this.dispatchFrom(run, action),
+      dispatch: (action) => this.dispatchFrom(run, action, true),
     };
   }
 
-  private dispatchFrom(run: HookRun, action: StoreAction): void {
+  private dispatchFrom(run: HookRun, action: StoreAction, byHandler: boolean): void {
     const { depth, budget } = run.chain;
     const send = () => {
       if (budget.used === 0) {
@@ -216,7 +245,12 @@ export class HandlerRunner {
         });
       }
       budget.used++;
-      this.options.dispatch(action, { depth: depth + 1, budget });
+      this.options.dispatch(action, {
+        depth: depth + 1,
+        budget,
+        byHandler,
+        handling: run.handling,
+      });
     };
     if (this.initializing > 0) this.deferred.push(() => this.guard(run, send));
     else send();
@@ -224,7 +258,9 @@ export class HandlerRunner {
 
   private guard(run: HookRun, call: () => unknown): void {
     const outer = this.running;
+    const outerInListener = this.inListener;
     this.running = run;
+    this.inListener = false;
     try {
       const result = call();
       if (result !== undefined) {
@@ -234,6 +270,7 @@ export class HandlerRunner {
       this.report(run, error);
     } finally {
       this.running = outer;
+      this.inListener = outerInListener;
     }
   }
 
@@ -253,7 +290,7 @@ export class HandlerRunner {
 }
 
 function newChain(): HandlerChain {
-  return { depth: 0, budget: { used: 0, reported: false } };
+  return { depth: 0, budget: { used: 0, reported: false }, byHandler: false };
 }
 
 function isComponentState(value: unknown): value is ComponentState {

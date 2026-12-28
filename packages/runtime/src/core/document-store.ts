@@ -245,9 +245,11 @@ export function createDocumentStore(
   }
 
   function addComponent(comp: MdmaBlock['component'], base: ComponentState) {
-    const compState = handlers ? handlers.initialize(comp, base) : base;
+    const compState = handlers && !disposed ? handlers.initialize(comp, base) : base;
+    const fromHandler = Object.entries(compState.values).filter(([key]) => !(key in base.values));
     applyInitialState(compState);
     state.components.set(comp.id, compState);
+    for (const [field, value] of fromHandler) sensitivity.markCopy(comp.id, field, value);
     trackForHandlers(comp, compState);
     syncComponentDataSlots(comp);
   }
@@ -315,11 +317,16 @@ export function createDocumentStore(
     payload.componentId = undefined;
 
     // `redactPayload` throws for a sensitive component, so its handlers could never run
-    if (handlers && (chain || sensitivity.isSensitiveComponent(action.componentId))) {
-      const changedField = action.type === 'FIELD_CHANGED' ? action.field : undefined;
+    const changedField = action.type === 'FIELD_CHANGED' ? action.field : undefined;
+    const isStrict =
+      chain?.byHandler ||
+      sensitivity.isSensitiveComponent(action.componentId) ||
+      sensitivity.isCopy(action.componentId, changedField);
+    if (handlers && isStrict) {
+      const isKnown = state.components.has(action.componentId);
       eventLog.append({
         eventType: eventTypeMap[action.type],
-        componentId: action.componentId,
+        componentId: isKnown ? action.componentId : sensitivity.redactValue(action.componentId),
         ...sensitivity.redact(payload, action.componentId, changedField),
         actor: handlerActor(action, chain),
       });
@@ -354,17 +361,22 @@ export function createDocumentStore(
   /** The host vouches for its actor; a handler may have filled one in from sensitive values. */
   function handlerActor(action: StoreAction, chain?: HandlerChain) {
     if (!('actor' in action)) return undefined;
-    return chain ? sensitivity.redactValue(action.actor) : action.actor;
+    return chain?.byHandler ? sensitivity.redactValue(action.actor) : action.actor;
   }
 
   function applyAction(action: StoreAction, chain?: HandlerChain) {
-    if (handlers) sensitivity.trackAction(action);
+    if (handlers) {
+      if (action.type === 'FIELD_CHANGED' && chain?.byHandler) {
+        sensitivity.markCopy(action.componentId, action.field, action.value);
+      }
+      sensitivity.trackAction(action);
+    }
 
     // Log the action
     logAction(action, chain);
 
     // Emit on bus
-    eventBus.emit(action);
+    callListeners(() => eventBus.emit(action));
 
     const before = state.components.get(action.componentId);
     const previous = before && { values: before.values, touched: before.touched };
@@ -424,7 +436,12 @@ export function createDocumentStore(
     }
 
     runHandlers(action, previous, chain);
-    notify();
+    callListeners(notify);
+  }
+
+  function callListeners(call: () => void) {
+    if (handlers) handlers.callListeners(call);
+    else call();
   }
 
   function runHandlers(
