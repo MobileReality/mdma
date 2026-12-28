@@ -15,6 +15,7 @@ import type { DocumentStore } from '@mobile-reality/mdma-runtime';
 import type { AgentDisplayTurn, AssistantTurn, ToolUseBlock } from '../agent/types.js';
 import type { AnthropicConfig } from '../agent/anthropic-client.js';
 import { chatCompletion, type LlmConfig } from '../llm-client.js';
+import { TRUSTEDROUTER_BASE_URL } from '../trustedrouter.js';
 import { parseMarkdown } from '../chat/parse-markdown.js';
 
 export type PreviewStatus = 'idle' | 'validating' | 'fixing' | 'ready' | 'invalid';
@@ -74,6 +75,15 @@ function resolveFixer(config: AnthropicConfig): FixerResolution | null {
       apiKey: config.openrouterApiKey,
       baseUrl: 'https://openrouter.ai/api/v1',
       model: 'anthropic/claude-haiku-4-5',
+    };
+  }
+  if (provider === 'trustedrouter') {
+    if (!config.trustedrouterApiKey) return null;
+    return {
+      kind: 'openai-compatible',
+      apiKey: config.trustedrouterApiKey,
+      baseUrl: TRUSTEDROUTER_BASE_URL,
+      model: 'anthropic/claude-haiku-4.5',
     };
   }
   return null;

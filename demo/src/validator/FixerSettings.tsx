@@ -58,6 +58,9 @@ export function FixerSettings({
             <option value="deepseek/deepseek-r1">deepseek/deepseek-r1</option>
             <option value="qwen/qwen3-235b">qwen/qwen3-235b</option>
           </optgroup>
+          <optgroup label="TrustedRouter">
+            <option value="trustedrouter/auto">trustedrouter/auto</option>
+          </optgroup>
           <option value="__custom__">Custom model...</option>
         </select>
       </div>

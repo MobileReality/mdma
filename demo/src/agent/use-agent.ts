@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { parseMarkdown } from '../chat/parse-markdown.js';
 import { getDefaultPromptVariantForModel } from '../model-prompt-variant.js';
+import { TRUSTEDROUTER_BASE_URL, trustedRouterHeaders } from '../trustedrouter.js';
 import { buildAuthorSubAgentPrompt, buildConversationPrompt } from './agent-prompts.js';
 import {
   type AnthropicConfig,
@@ -244,7 +245,11 @@ async function callAuthorOpenAI(
   const apiKey = getApiKeyForProvider(config);
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${apiKey}`,
+      ...trustedRouterHeaders(baseUrl),
+    },
     body: JSON.stringify({
       model: config.model,
       messages: [
@@ -472,6 +477,7 @@ async function runAgentLoop(
 const OPENAI_COMPAT_BASE_URLS: Partial<Record<NonNullable<AnthropicConfig['provider']>, string>> = {
   openai: 'https://api.openai.com/v1',
   openrouter: 'https://openrouter.ai/api/v1',
+  trustedrouter: TRUSTEDROUTER_BASE_URL,
 };
 
 /**
@@ -491,6 +497,8 @@ function getApiKeyForProvider(config: AnthropicConfig): string {
       return config.openaiApiKey ?? '';
     case 'openrouter':
       return config.openrouterApiKey ?? '';
+    case 'trustedrouter':
+      return config.trustedrouterApiKey ?? '';
     case 'own-model':
       return 'unused'; // auth is off on our endpoint; client just needs a non-empty key
     default:
@@ -522,6 +530,7 @@ async function chatOnce(
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${getApiKeyForProvider(config)}`,
+      ...trustedRouterHeaders(baseUrl),
     },
     body: JSON.stringify({
       model: isOwn ? OWN_MODEL_NAME : config.model,

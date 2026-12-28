@@ -2,6 +2,7 @@ import { memo, useState } from 'react';
 import { AUTHOR_PROMPT_VARIANTS } from '@mobile-reality/mdma-prompt-pack';
 import { getDefaultPromptVariantForModel } from '../model-prompt-variant.js';
 import { PROVIDER_PRESETS, type LlmConfig } from '../llm-client.js';
+import { useTrustedRouterModels } from '../trustedrouter.js';
 
 const MODEL_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
   openai: [
@@ -98,7 +99,9 @@ export const ChatSettings = memo(function ChatSettings({
   const [open, setOpen] = useState(false);
 
   const provider = detectProvider(config.baseUrl);
-  const models = provider ? MODEL_OPTIONS[provider] : null;
+  const trustedRouterModels = useTrustedRouterModels(open && provider === 'trustedrouter');
+  const models =
+    provider === 'trustedrouter' ? trustedRouterModels : provider ? MODEL_OPTIONS[provider] : null;
   const isKnownModel = models?.some((m) => m.value === config.model);
   const isCustom = !models || !isKnownModel;
   const missingKey = !config.apiKey;

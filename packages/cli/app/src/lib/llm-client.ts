@@ -54,6 +54,13 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
     model: 'anthropic/claude-sonnet-4-5-20250929',
     requiresKey: true,
   },
+  trustedrouter: {
+    label: 'TrustedRouter',
+    baseUrl: 'https://api.trustedrouter.com/v1',
+    apiKey: '',
+    model: 'trustedrouter/auto',
+    requiresKey: true,
+  },
   groq: {
     label: 'Groq',
     baseUrl: 'https://api.groq.com/openai/v1',
@@ -70,6 +77,17 @@ export const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
 };
 
+function buildHeaders(config: LlmConfig): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (config.apiKey) {
+    headers['Authorization'] = `Bearer ${config.apiKey}`;
+  }
+  if (config.baseUrl.replace(/\/+$/, '') === PROVIDER_PRESETS.trustedrouter.baseUrl) {
+    headers['X-Title'] = 'MDMA';
+  }
+  return headers;
+}
+
 export async function* streamChatCompletion(
   config: LlmConfig,
   messages: ChatMessage[],
@@ -77,10 +95,7 @@ export async function* streamChatCompletion(
 ): AsyncGenerator<string> {
   const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (config.apiKey) {
-    headers['Authorization'] = `Bearer ${config.apiKey}`;
-  }
+  const headers = buildHeaders(config);
 
   const response = await fetch(url, {
     method: 'POST',
@@ -132,10 +147,7 @@ export async function chatCompletion(
 ): Promise<string> {
   const url = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (config.apiKey) {
-    headers['Authorization'] = `Bearer ${config.apiKey}`;
-  }
+  const headers = buildHeaders(config);
 
   const response = await fetch(url, {
     method: 'POST',

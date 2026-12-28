@@ -5,6 +5,7 @@ import {
   chatCompletion,
   PROVIDER_PRESETS,
   DEFAULT_CONFIG,
+  keyForPreset,
   type LlmConfig,
   type ChatMessage as LlmMessage,
 } from '../llm-client.js';
@@ -240,14 +241,14 @@ export function useChat(options?: UseChatOptions) {
       if (preset) {
         const next = {
           ...preset,
-          apiKey: config.apiKey,
+          apiKey: keyForPreset(config, preset),
           systemPromptId: getDefaultPromptVariantForModel(preset.model),
         };
         setConfig(next);
         saveConfig(next);
       }
     },
-    [config.apiKey],
+    [config],
   );
 
   const _sendText = useCallback(

@@ -5,6 +5,8 @@
  * and any provider exposing the /v1/chat/completions endpoint.
  */
 
+import { TRUSTEDROUTER_BASE_URL, trustedRouterHeaders } from './trustedrouter.js';
+
 export interface LlmConfig {
   /** Base URL of the API (e.g. "https://api.openai.com/v1", "http://localhost:11434/v1") */
   baseUrl: string;
@@ -47,7 +49,20 @@ export const PROVIDER_PRESETS: Record<string, LlmConfig> = {
     apiKey: '',
     model: 'openai/gpt-5.4-mini',
   },
+  trustedrouter: {
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+    apiKey: '',
+    model: 'trustedrouter/auto',
+  },
 };
+
+/**
+ * The key to keep when switching to a preset. A key belongs to the provider it
+ * was typed for, so it is dropped when the endpoint changes.
+ */
+export function keyForPreset(config: LlmConfig, preset: LlmConfig): string {
+  return config.baseUrl === preset.baseUrl ? config.apiKey : '';
+}
 
 /**
  * Build standard headers for an OpenAI-compatible chat completion request.
@@ -61,6 +76,7 @@ export const PROVIDER_PRESETS: Record<string, LlmConfig> = {
 function buildHeaders(config: LlmConfig): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...trustedRouterHeaders(config.baseUrl),
   };
   if (config.apiKey) {
     headers.Authorization = `Bearer ${config.apiKey}`;
