@@ -4,7 +4,7 @@
 
 | # | Step | Status | Commit |
 |---|---|---|---|
-| 1 | Runtime: block denied side effects in `applyAction`, log `policy_violation`, expose the denial; tests | todo | |
+| 1 | Runtime: block denied side effects in `applyAction`, log `policy_violation`, expose the denial; tests | done | see log |
 | 2 | Renderers: a denied webhook shows `denied`, not `triggered`; tests | todo | |
 | 3 | Docs and changeset | todo | |
 
@@ -14,7 +14,7 @@
 - **`INTEGRATION_CALLED`** -> policy action = `integrationId`, except `'webhook'` -> `webhook_call`. Rules and `defaultEffect` both apply. The same check covers a trigger and a record of a completed call: the store cannot tell them apart, and the denied payload stays in the `policy_violation` entry, so a call that did run is not lost from the log.
 - **`ACTION_TRIGGERED`** -> policy action = `actionId`, but only an explicit rule denies. For `send_email` and host-defined names this is the only moment before the effect. `defaultEffect` is skipped because the store cannot tell a side effect from an ordinary button or form submit.
 - **All other action types** are never checked (typing, rendering, approvals).
-- **Observing a denial**: `store.dispatch` returns it (renderers), `onPolicyViolation` receives every one (hosts, handler dispatches). Not on the event bus: everything there is treated as having happened, and ag-ui forwards it.
+- **Observing a denial**: `onPolicyViolation` receives every one, also from handlers. Renderers ask `store.checkPolicy(action)` first, through an optional `checkPolicy` prop. Returning the denial from `store.dispatch` was tried and dropped: it breaks the types of hosts that write `onValueChange={(v) => dispatch(...)}` on a React Native `Switch` or wrap `store.dispatch` in React's `act`. Not on the event bus: everything there is treated as having happened, and ag-ui forwards it.
 - **Subscribers are notified** of a denial although state is unchanged: hosts mirror the event log from `subscribe` (`mdma-electron/forward-audit.ts`).
 
 ## Non-goals

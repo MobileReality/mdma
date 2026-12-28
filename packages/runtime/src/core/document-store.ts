@@ -12,6 +12,7 @@ import { isSameData } from './same-data.js';
 import { serializeFiles } from './serialize-files.js';
 import { redactPayload, type RedactionContext } from '../redaction/redactor.js';
 import { PolicyEngine, createDefaultPolicy } from '../policy/policy-engine.js';
+import { findPolicyViolation, type PolicyViolation } from '../policy/policy-violation.js';
 import type { AttachableRegistry, ComponentState } from '../attachable/registry.js';
 import {
   HandlerRunner,
@@ -36,7 +37,14 @@ export interface DocumentStoreOptions {
   sessionId?: string;
   documentId?: string;
   environment?: string;
+  /**
+   * Enforced by the store: a side effect it denies is not applied, only logged as
+   * `policy_violation`. Without it, `createDefaultPolicy()` is available through
+   * `getPolicyEngine()` and to handlers, but the store itself blocks nothing.
+   */
   policy?: import('@mobile-reality/mdma-spec').Policy;
+  /** Called for every action the `policy` denied, including those dispatched by handlers. */
+  onPolicyViolation?: (violation: PolicyViolation) => void;
   /** Handlers whose `initialize`, `onAction` and `onStateChange` run for matching components. */
   registry?: AttachableRegistry;
   /**
@@ -62,6 +70,8 @@ export interface DocumentStore {
   getComponentState(id: string): ComponentState | undefined;
   resolveBinding(expr: string): unknown;
   dispatch(action: StoreAction): void;
+  /** Tells whether the `policy` option denies `action`, without dispatching or logging it. */
+  checkPolicy(action: StoreAction): PolicyViolation | undefined;
   subscribe(listener: (state: DocumentState) => void): () => void;
   getEventLog(): AppendOnlyEventLog;
   getEventBus(): TypedEventBus;
@@ -323,7 +333,11 @@ export function createDocumentStore(
     }
   });
 
-  function logAction(action: StoreAction, chain?: HandlerChain) {
+  function checkPolicy(action: StoreAction): PolicyViolation | undefined {
+    return options.policy && findPolicyViolation(policy, action);
+  }
+
+  function logAction(action: StoreAction, chain?: HandlerChain, violation?: PolicyViolation) {
     const eventTypeMap: Record<StoreAction['type'], EventType> = {
       FIELD_CHANGED: 'field_changed',
       ACTION_TRIGGERED: 'action_triggered',
@@ -333,9 +347,8 @@ export function createDocumentStore(
       INTEGRATION_CALLED: 'integration_called',
     };
 
-    const payload = serializeFiles({ ...action }) as Record<string, unknown>;
-    payload.type = undefined;
-    payload.componentId = undefined;
+    const eventType = violation ? 'policy_violation' : eventTypeMap[action.type];
+    const payload = violation ? violationPayload(violation) : actionPayload(action);
 
     // `redactPayload` throws for a sensitive component, so its handlers could never run
     const changedField = action.type === 'FIELD_CHANGED' ? action.field : undefined;
@@ -346,7 +359,7 @@ export function createDocumentStore(
     if (handlers && isStrict) {
       const isKnown = state.components.has(action.componentId);
       eventLog.append({
-        eventType: eventTypeMap[action.type],
+        eventType,
         componentId: isKnown ? action.componentId : sensitivity.redactValue(action.componentId),
         ...sensitivity.redact(payload, action.componentId, changedField),
         actor: handlerActor(action, chain),
@@ -370,7 +383,7 @@ export function createDocumentStore(
     );
 
     eventLog.append({
-      eventType: eventTypeMap[action.type],
+      eventType,
       componentId: action.componentId,
       payload: redacted,
       redacted: wasRedacted,
@@ -393,8 +406,17 @@ export function createDocumentStore(
       sensitivity.trackAction(action);
     }
 
+    const violation = checkPolicy(action);
+
     // Log the action
-    logAction(action, chain);
+    logAction(action, chain, violation);
+
+    if (violation) {
+      callListeners(() => options.onPolicyViolation?.(violation));
+      // hosts mirror the event log from `subscribe`, so a new entry has to wake them
+      callListeners(notify);
+      return;
+    }
 
     // Emit on bus
     callListeners(() => eventBus.emit(action));
@@ -502,6 +524,8 @@ export function createDocumentStore(
       if (handlers) handlers.dispatch(action);
       else applyAction(action);
     },
+
+    checkPolicy,
 
     subscribe(listener) {
       listeners.add(listener);
@@ -644,6 +668,22 @@ export function createDocumentStore(
   };
 
   return store;
+}
+
+function actionPayload(action: StoreAction): Record<string, unknown> {
+  const payload = serializeFiles({ ...action }) as Record<string, unknown>;
+  payload.type = undefined;
+  payload.componentId = undefined;
+  return payload;
+}
+
+function violationPayload(violation: PolicyViolation): Record<string, unknown> {
+  const { type, componentId: _logged, ...details } = violation.action;
+  const { policyAction, reason } = violation;
+  const payload = { ...details, policyAction, reason, deniedAction: type };
+  // `redactPayload` cannot hash an undefined entry of a sensitive component
+  const defined = Object.entries(payload).filter(([, value]) => value !== undefined);
+  return serializeFiles(Object.fromEntries(defined)) as Record<string, unknown>;
 }
 
 function isMdmaBlock(node: unknown): node is MdmaBlock {

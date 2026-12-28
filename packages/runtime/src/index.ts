@@ -36,6 +36,7 @@ export {
   createDefaultPolicy,
   type PolicyEvaluationResult,
 } from './policy/policy-engine.js';
+export type { PolicyViolation } from './policy/policy-violation.js';
 export {
   AttachableRegistry,
   type AttachableHandler,
