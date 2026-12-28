@@ -3,11 +3,13 @@ import type { MdmaRoot, StoreAction } from '@mobile-reality/mdma-spec';
 import { containsMdma } from './contains-mdma.js';
 import {
   type ParkedInterrupts,
+  type ResumeInFlight,
   isFullyAnswered,
   matchInterrupts,
   parkInterrupts,
   recordDecision,
   resumeEntries,
+  startResume,
 } from './parked-interrupts.js';
 import { parseMdma } from './parse.js';
 import { toolResultDetail } from './tool-result-detail.js';
@@ -217,10 +219,9 @@ export function createMdmaAgentBridge(
   let customSeq = 0;
   /** The human-in-the-loop interrupts the most recent run parked on, until they are resumed. */
   let parked = parkInterrupts([]);
-  /** The answered set whose resume is in flight. */
-  let resuming: ParkedInterrupts | undefined;
+  /** The resume in flight. While it is set, `parked` is empty. */
+  let resuming: ResumeInFlight | undefined;
   let actionSeq = 0;
-  let finishedRuns = 0;
   /** Agent shared state (Phase 4) — hydrates new MDMA stores; updated by STATE_SNAPSHOT/DELTA. */
   let sharedState: MdmaSharedState = {};
 
@@ -298,19 +299,22 @@ export function createMdmaAgentBridge(
 
   /** Resume with every decision of a fully answered set, or put the set back if that fails. */
   async function resumeParked(answered: ParkedInterrupts): Promise<void> {
-    resuming = answered;
+    const resume = startResume(answered);
+    resuming = resume;
     setParked(parkInterrupts([]));
-    const finishedBefore = finishedRuns;
     try {
       await agent.runAgent({ resume: resumeEntries(answered) });
     } finally {
-      if (resuming === answered) resuming = undefined;
       // `runAgent` also resolves on RUN_ERROR and on abort, so only RUN_FINISHED proves that the
       // agent took the decisions. They are kept: acting on any answered component sends them again.
-      if (!disposed && finishedRuns === finishedBefore) {
-        answered.waiting = answered.all;
-        setParked(answered);
+      if (resuming === resume) {
+        resuming = undefined;
+        if (!disposed) {
+          answered.waiting = answered.all;
+          setParked(answered);
+        }
       }
+      resume.release();
     }
   }
 
@@ -321,12 +325,22 @@ export function createMdmaAgentBridge(
   /**
    * Whether an action belongs to a parked set that is gone. Such an action must not reach the agent
    * as an answer to the next set, nor as a user message next to the decision it duplicates. The
-   * exception is a lone interrupt with nothing parked after it: that opens a user turn.
+   * exception is a lone interrupt with nothing parked or resuming after it: that opens a user turn.
    */
-  function isOutdated(parkedAtAction: ParkedInterrupts | undefined, componentId: string): boolean {
-    if (!parkedAtAction || parkedAtAction === parked) return false;
-    if (parkedAtAction.all.length === 1 && parked.all.length === 0) return false;
+  function isOutdated(parkedAtAction: ParkedInterrupts, componentId: string): boolean {
+    if (parkedAtAction === parked) return false;
+    if (parkedAtAction.all.length === 1 && parked.all.length === 0 && !resuming) return false;
     return matchInterrupts(parkedAtAction, componentId, isRendered).length > 0;
+  }
+
+  /** Whether an action repeats a decision the resume in flight already carries. */
+  function repeatsResumed(
+    resume: ResumeInFlight | undefined,
+    componentId: string,
+    messageId: string,
+  ): boolean {
+    if (!resume || resume.answered.resumedMessageIds.has(messageId)) return false;
+    return matchInterrupts(resume.answered, componentId, isRendered).length > 0;
   }
 
   async function handleAction(action: MdmaActionEvent, messageId: string): Promise<void> {
@@ -334,7 +348,9 @@ export function createMdmaAgentBridge(
     if (!state || disposed) return;
 
     const order = ++actionSeq;
-    const parkedAtAction = parked.all.length > 0 ? parked : resuming;
+    const parkedAtAction = parked;
+    const resumingAtAction = resuming;
+    const isRepeated = repeatsResumed(resumingAtAction, action.componentId, messageId);
     const decision = await options.onAction?.(action, state);
     if (decision === false) return; // host takes over (e.g. resolves an interrupt)
 
@@ -347,18 +363,32 @@ export function createMdmaAgentBridge(
     // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
     // instead of opening a fresh user turn. AG-UI only accepts a resume that covers every pending
     // interrupt, so decisions are held until the last one arrives.
+    if (isRepeated) return;
     if (mode !== 'user-turn' && isOutdated(parkedAtAction, action.componentId)) return;
+    // The interrupt a new document refers to arrives only with RUN_FINISHED, so hold the action.
+    let heldBy = resumingAtAction ?? resuming;
+    const isHeld = heldBy !== undefined;
+    while (heldBy) {
+      await heldBy.released;
+      if (disposed || !heldBy.next || isOutdated(heldBy.next, action.componentId)) return;
+      heldBy = resuming;
+    }
+    const answering = parked;
     const matched =
-      mode === 'user-turn' ? [] : matchInterrupts(parked, action.componentId, isRendered);
+      mode === 'user-turn' ? [] : matchInterrupts(answering, action.componentId, isRendered);
     if (matched.length > 0) {
-      const waitingBefore = parked.waiting.length;
-      recordDecision(parked, matched, {
+      const waitingBefore = answering.waiting.length;
+      recordDecision(answering, matched, {
         componentId: action.componentId,
         payload: serializeAction(action),
         order,
       });
-      if (isFullyAnswered(parked)) await resumeParked(parked);
-      else if (parked.waiting.length < waitingBefore) options.onInterrupt?.(parked.waiting);
+      const isNewlyAnswered = answering.waiting.length < waitingBefore;
+      // Held actions are released together. Let each record its decision, so the latest one wins.
+      if (isHeld) await Promise.resolve();
+      if (parked !== answering) return;
+      if (isFullyAnswered(answering)) await resumeParked(answering);
+      else if (isNewlyAnswered) options.onInterrupt?.(answering.waiting);
       return;
     }
     if (mode === 'interrupt') return; // strict interrupt mode: nothing to resolve → do nothing
@@ -375,11 +405,18 @@ export function createMdmaAgentBridge(
 
   /** Capture interrupts when a run parks, then flush any final MDMA the run produced. */
   function onRunFinished(params: AguiRunFinishedParams): void {
-    finishedRuns += 1;
+    const resumed = resuming;
+    resuming = undefined;
     if (params.outcome === 'interrupt' && Array.isArray(params.interrupts)) {
       setParked(parkInterrupts(params.interrupts));
     } else if (parked.all.length > 0) {
       setParked(parkInterrupts([]));
+    }
+    if (resumed) {
+      resumed.next = parked;
+      // The AG-UI client registers the new interrupts only after every subscriber has seen
+      // RUN_FINISHED, and refuses a resume for them before that.
+      setTimeout(resumed.release, 0);
     }
     void flush();
   }
@@ -396,6 +433,7 @@ export function createMdmaAgentBridge(
     if (!buf) {
       buf = { latest: text, lastParseAt: 0, timer: null, seq: 0, applied: 0, origin };
       pending.set(messageId, buf);
+      resuming?.answered.resumedMessageIds.add(messageId);
     } else {
       buf.latest = text;
       buf.origin = origin;

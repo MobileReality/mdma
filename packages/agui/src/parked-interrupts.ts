@@ -12,10 +12,35 @@ export interface ParkedInterrupts {
   /** The interrupts to show as still waiting for the user. */
   waiting: readonly AguiInterrupt[];
   readonly decisions: Map<string, Decision>;
+  /** Messages first streamed by a run that resumed this set. They ask for something new. */
+  readonly resumedMessageIds: Set<string>;
+}
+
+/** A resume that is under way, from the `runAgent` call until its run reports `RUN_FINISHED`. */
+export interface ResumeInFlight {
+  readonly answered: ParkedInterrupts;
+  /** What the resumed run parked on, empty when it just finished. Stays unset if the resume fails. */
+  next?: ParkedInterrupts;
+  /** Resolves once actions held back during the resume can be handled. */
+  readonly released: Promise<void>;
+  release(): void;
 }
 
 export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInterrupts {
-  return { all: interrupts, waiting: interrupts, decisions: new Map() };
+  return {
+    all: interrupts,
+    waiting: interrupts,
+    decisions: new Map(),
+    resumedMessageIds: new Set(),
+  };
+}
+
+export function startResume(answered: ParkedInterrupts): ResumeInFlight {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { answered, released, release };
 }
 
 /**

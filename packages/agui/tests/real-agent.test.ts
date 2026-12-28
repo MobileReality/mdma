@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { type MdmaAgentBridgeOptions, createMdmaAgentBridge } from '../src/bridge.js';
 
 type WireEvent = { type: string; [field: string]: unknown };
+/** One scripted moment of a run: an event to send, or a promise to wait for before the next one. */
+type RunStep = WireEvent | Promise<void>;
 
 const APPROVAL_DOC = [
   'Please review the deploy.',
@@ -32,19 +34,35 @@ const MULTI_DOC = `${APPROVAL_DOC}\n${FORM_DOC}`;
 
 const RUN_FINISHED: WireEvent = { type: 'RUN_FINISHED', threadId: 'thread', runId: 'run' };
 
+function streamSteps(steps: RunStep[], signal?: AbortSignal | null): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      signal?.addEventListener('abort', () => controller.error(signal.reason));
+      for (const step of steps) {
+        if (step instanceof Promise) await step;
+        else if (!signal?.aborted) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(step)}\n\n`));
+        }
+      }
+      if (!signal?.aborted) controller.close();
+    },
+  });
+}
+
 /** A real `HttpAgent` whose server answers each run with the next scripted event list. */
-function scriptedAgent(...runs: WireEvent[][]) {
+function scriptedAgent(...runs: RunStep[][]) {
   const requests: Record<string, unknown>[] = [];
   const agent = new HttpAgent({
     url: 'http://agent.test',
     threadId: 'thread',
     fetch: async (_url, init) => {
       requests.push(JSON.parse(String(init?.body)));
-      const events = [
+      const steps = [
         { type: 'RUN_STARTED', threadId: 'thread', runId: 'run' },
         ...(runs.shift() ?? [RUN_FINISHED]),
       ];
-      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''), {
+      return new Response(streamSteps(steps, init?.signal), {
         headers: { 'Content-Type': 'text/event-stream' },
       });
     },
@@ -65,7 +83,7 @@ function parkedOn(...interrupts: { id: string; [field: string]: unknown }[]): Wi
 /** Park a real agent on the given interrupts, with `gate1` and `form1` rendered. */
 async function parkOn(
   interrupts: { id: string; [field: string]: unknown }[],
-  { runs = [], ...options }: MdmaAgentBridgeOptions & { runs?: WireEvent[][] } = {},
+  { runs = [], ...options }: MdmaAgentBridgeOptions & { runs?: RunStep[][] } = {},
 ) {
   const { agent, requests } = scriptedAgent(
     [...streamedText('m1', MULTI_DOC), parkedOn(...interrupts)],
@@ -80,8 +98,12 @@ async function parkOn(
     requests,
     bridge,
     waitingIds: () => bridge.interrupts.map((i) => i.id),
-    approve: (actor: string) =>
-      store.dispatch({ type: 'APPROVAL_GRANTED', componentId: 'gate1', actor: { id: actor } }),
+    approve: (actor: string, messageId = 'm1') =>
+      bridge.documents.get(messageId)!.store.dispatch({
+        type: 'APPROVAL_GRANTED',
+        componentId: 'gate1',
+        actor: { id: actor },
+      }),
     submit: (email: string) =>
       store.dispatch({
         type: 'ACTION_TRIGGERED',
@@ -93,6 +115,18 @@ async function parkOn(
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** A pause in a scripted run, held until the test calls `resume`. */
+function pause() {
+  let resume = () => {};
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  return { paused, resume };
+}
+
+const userMessages = (agent: HttpAgent) =>
+  agent.messages.filter((message) => message.role === 'user');
 
 const gateEntry = (interruptId: string, actor: string) => ({
   interruptId,
@@ -526,5 +560,171 @@ describe('a run parked on several interrupts', () => {
     await settle();
     expect(requests).toHaveLength(1);
     expect(waitingIds()).toEqual([]);
+  });
+});
+
+describe('an action taken while a resume is in flight', () => {
+  const GATE = [{ id: 'gate1' }];
+  const BOTH = [{ id: 'gate1' }, { id: 'form1' }];
+
+  /** Resume `interrupts`, and stop the resumed run once it has streamed a new document `m2`. */
+  async function resumeInto(
+    interrupts: { id: string }[],
+    lastSteps: RunStep[],
+    options: MdmaAgentBridgeOptions & { runs?: RunStep[][] } = {},
+  ) {
+    const { paused, resume: finishRun } = pause();
+    const parkedRun = await parkOn(interrupts, {
+      ...options,
+      runs: [[...streamedText('m2', MULTI_DOC), paused, ...lastSteps], ...(options.runs ?? [])],
+    });
+    parkedRun.approve('ada');
+    if (interrupts.length > 1) parkedRun.submit('ada@example.com');
+    await vi.waitFor(() => expect(parkedRun.bridge.documents.has('m2')).toBe(true));
+    return { ...parkedRun, finishRun };
+  }
+
+  it.each([
+    ['one interrupt', GATE],
+    ['several interrupts', BOTH],
+  ])('answers the next set from a new document after %s', async (_name, interrupts) => {
+    const { agent, requests, waitingIds, approve, finishRun } = await resumeInto(interrupts, [
+      parkedOn(...GATE),
+    ]);
+    approve('bob', 'm2');
+    await settle();
+    expect(requests).toHaveLength(2);
+
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([gateEntry('gate1', 'bob')]);
+    expect(waitingIds()).toEqual([]);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('answers the next set when onAction settles after the run finished', async () => {
+    const { requests, approve, finishRun } = await resumeInto(BOTH, [parkedOn(...GATE)], {
+      onAction: async (action) => {
+        if (JSON.stringify(action).includes('slow')) await settle();
+      },
+    });
+    approve('slow', 'm2');
+    finishRun();
+    await settle();
+    await settle();
+    expect(requests[2]?.resume).toEqual([gateEntry('gate1', 'slow')]);
+  });
+
+  it('sends the latest of two answers given in a new document', async () => {
+    const { agent, requests, approve, finishRun } = await resumeInto(BOTH, [parkedOn(...GATE)]);
+    approve('bob', 'm2');
+    approve('eve', 'm2');
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([gateEntry('gate1', 'eve')]);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it.each([
+    ['one interrupt', GATE],
+    ['several interrupts', BOTH],
+  ])('ignores a repeated action on the answered document after %s', async (_name, interrupts) => {
+    const { agent, requests, waitingIds, approve, finishRun } = await resumeInto(interrupts, [
+      parkedOn(...GATE),
+    ]);
+    approve('bob');
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1']);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('opens a user turn when the resumed run finishes without interrupts', async () => {
+    const { agent, requests, approve, finishRun } = await resumeInto(BOTH, [RUN_FINISHED]);
+    approve('bob', 'm2');
+    await settle();
+    expect(requests).toHaveLength(2);
+
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toBeUndefined();
+    expect(userMessages(agent)).toHaveLength(1);
+  });
+
+  it('drops the action when the resumed run errors', async () => {
+    const { agent, requests, waitingIds, approve, finishRun } = await resumeInto(BOTH, [
+      { type: 'RUN_ERROR', message: 'model unavailable' },
+    ]);
+    approve('bob', 'm2');
+    finishRun();
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1', 'form1']);
+    expect(userMessages(agent)).toEqual([]);
+  });
+
+  it('ends the resume at RUN_FINISHED while the response is still open', async () => {
+    const { paused: responseOpen, resume: closeResponse } = pause();
+    const { agent, requests, approve, finishRun } = await resumeInto(BOTH, [
+      RUN_FINISHED,
+      responseOpen,
+    ]);
+    finishRun();
+    await settle();
+    approve('bob');
+    await settle();
+    expect(userMessages(agent)).toHaveLength(1);
+    expect(requests).toHaveLength(3);
+    closeResponse();
+    await settle();
+  });
+});
+
+describe('a resume that does not finish', () => {
+  it('keeps the decision for a single interrupt when the resumed run errors', async () => {
+    const { requests, waitingIds, approve } = await parkOn([{ id: 'gate1' }], {
+      runs: [[{ type: 'RUN_ERROR', message: 'model unavailable' }]],
+    });
+    approve('ada');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual(['gate1']);
+
+    approve('ada');
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([gateEntry('gate1', 'ada')]);
+    expect(waitingIds()).toEqual([]);
+  });
+
+  it('keeps every decision when the resume is aborted', async () => {
+    const { paused, resume: finishRun } = pause();
+    const { agent, requests, waitingIds, approve, submit } = await parkOn(
+      [{ id: 'gate1' }, { id: 'form1' }],
+      { runs: [[paused, RUN_FINISHED]] },
+    );
+    approve('ada');
+    submit('ada@example.com');
+    await settle();
+    expect(requests).toHaveLength(2);
+    expect(waitingIds()).toEqual([]);
+
+    agent.abortRun();
+    await settle();
+    expect(waitingIds()).toEqual(['gate1', 'form1']);
+
+    approve('bob');
+    await settle();
+    expect(requests).toHaveLength(3);
+    expect(requests[2].resume).toEqual([
+      gateEntry('gate1', 'bob'),
+      formEntry('form1', 'ada@example.com'),
+    ]);
+    expect(waitingIds()).toEqual([]);
+    finishRun();
   });
 });

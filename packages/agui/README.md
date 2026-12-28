@@ -163,7 +163,10 @@ bridge keeps each decision until all of them have one, then sends them together 
 
 - `bridge.interrupts` and `onInterrupt` list only the interrupts still waiting for the user.
 - Until the resume goes out, acting on an answered component again replaces its earlier decision.
-  While the resume runs, acting on it again is ignored.
+  While the resume runs, acting on it again in the same document is ignored.
+- Any other action taken while the resume runs waits for that run to finish. It then answers the
+  interrupts the run parked on, or resumes by `resumeMode` if none match. This includes an answer to
+  a new document that reuses a component id. If the resume fails, the waiting action is dropped.
 - When several interrupts name the same component, one decision answers all of them.
 - Decisions belong to one parked set. They are dropped when a run finishes, with or without new
   interrupts, and on `dispose()`.
