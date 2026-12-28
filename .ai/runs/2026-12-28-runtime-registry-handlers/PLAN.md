@@ -6,9 +6,9 @@ Unattended run: this plan was not reviewed by the user.
 
 | # | Step | Status | Commit |
 |---|---|---|---|
-| 1 | Handler runner + sensitivity tracker, wired into the store, with tests | todo | - |
-| 2 | formHandler leaves fields without a default unset | todo | - |
-| 3 | Lifecycle docs and changeset | todo | - |
+| 1 | Handler runner + sensitivity tracker, wired into the store, with tests | done | 28e453a |
+| 2 | formHandler leaves fields without a default unset | done | 662dac7 |
+| 3 | Lifecycle docs and changeset | done | 3e5f5ac |
 
 ## Decisions
 
