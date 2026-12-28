@@ -2,6 +2,7 @@ import type { AttachableRegistry, DocumentStore } from '@mobile-reality/mdma-run
 import type { MdmaRoot, StoreAction } from '@mobile-reality/mdma-spec';
 import { containsMdma } from './contains-mdma.js';
 import { parseMdma } from './parse.js';
+import { toolResultDetail } from './tool-result-detail.js';
 import type {
   AguiAgent,
   AguiCustomEvent,
@@ -311,7 +312,10 @@ export function createMdmaAgentBridge(
       pendingInterrupts = pendingInterrupts.filter((i) => i.id !== interrupt.id);
       options.onInterrupt?.(pendingInterrupts); // notify the reduced (possibly empty) set
       await agent.runAgent({
-        resume: [{ interruptId: interrupt.id, payload: serializeAction(action) }],
+        // A denial is still an answer: `cancelled` would tell the agent nobody decided.
+        resume: [
+          { interruptId: interrupt.id, status: 'resolved', payload: serializeAction(action) },
+        ],
       });
       return;
     }
@@ -434,7 +438,7 @@ export function createMdmaAgentBridge(
       kind: 'tool',
       label: activityById.get(id)?.label ?? 'tool',
       status: 'done',
-      detail: p.event.content,
+      detail: toolResultDetail(p.event.content),
     });
   }
   function onStepStart(p: AguiStepParams): void {

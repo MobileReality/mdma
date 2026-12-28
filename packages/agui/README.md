@@ -32,6 +32,9 @@ All AG-UI, MDMA, and React packages are **peer dependencies** — you bring the 
 already uses. `@mobile-reality/mdma-renderer-react` and `react` are optional (headless core works
 without them).
 
+Supported AG-UI versions: `>=0.0.30 <0.1.0` and `^1.0.0`. AG-UI 1.x has its own `zod` peer
+(`^3.25.18 || ^4.0.0`); npm and pnpm install it for you, Yarn needs it added explicitly.
+
 ## React usage
 
 ```tsx
@@ -145,7 +148,7 @@ stay decoupled: render the feed as a timeline beside the documents, or ignore it
 | `kind` | `'tool'` · `'step'` · `'reasoning'` |
 | `label` | The tool name, the step name, or `reasoning`. |
 | `status` | `'running'` → `'done'` |
-| `detail` | Streamed detail — accumulating tool args, the tool result, or the reasoning text. |
+| `detail` | Streamed detail — accumulating tool args, the tool result, or the reasoning text. Always a string: when AG-UI 1.x delivers a tool result as content parts, each part goes on its own line and a non-text part shows as its type (`[image]`, `[document]`). |
 
 ## Human-in-the-loop
 

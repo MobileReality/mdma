@@ -83,8 +83,14 @@ export interface AguiToolCallEndParams {
   toolCallName: string;
   toolCallArgs: Record<string, unknown>;
 }
+/** One part of a multi-part tool result (AG-UI 1.x) — only text parts carry `text`. */
+export interface AguiContentPart {
+  type: string;
+  text?: string;
+}
 export interface AguiToolCallResultParams {
-  event: { toolCallId: string; content: string };
+  /** `content` is always a string on 0.0.x; 1.x may send content parts instead. */
+  event: { toolCallId: string; content: string | AguiContentPart[] };
 }
 export interface AguiStepParams {
   event: { stepName: string };
@@ -114,7 +120,8 @@ export interface AguiStateDeltaParams {
  * `onCustomEvent` is the out-of-band MDMA source (Option B): a BE that would rather not interleave
  * MDMA into visible assistant prose emits a `CUSTOM` event instead. Both `onRunErrorEvent` (the
  * real `@ag-ui/client` failure callback) and the legacy `onRunFailedEvent` are declared so the
- * flush-fallback fires across the whole supported peer range (`@ag-ui/* >=0.0.30 <0.1.0`).
+ * flush-fallback fires across the whole supported peer range
+ * (`@ag-ui/* >=0.0.30 <0.1.0 || ^1.0.0`).
  */
 export interface AguiSubscriber {
   onTextMessageContentEvent?(params: AguiTextMessageContentParams): void | Promise<void>;
