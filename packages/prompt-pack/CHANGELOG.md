@@ -1,5 +1,11 @@
 # @mobile-reality/mdma-prompt-pack
 
+## 0.8.0
+
+### Minor Changes
+
+- 741ba1a: Add a `speakleash/bielik` author prompt variant for the Polish Bielik 11B v3.x models. It targets the mistakes Bielik made on the default prompt: checklists written as Markdown instead of a `tasklist`, CSV table data, invalid callout variants and field types, missing `onSubmit`, and repeated documents.
+
 ## 0.7.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # mdma-example-electron
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [741ba1a]
+  - @mobile-reality/mdma-prompt-pack@0.8.0
+
 ## 0.0.3
 
 ### Patch Changes

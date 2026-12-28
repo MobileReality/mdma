@@ -1,5 +1,13 @@
 # @mobile-reality/mdma-cli
 
+## 0.3.2
+
+### Patch Changes
+
+- 4d8336f: Report the installed CLI package version in `mdma --version` instead of always printing `0.1.0`.
+- Updated dependencies [741ba1a]
+  - @mobile-reality/mdma-prompt-pack@0.8.0
+
 ## 0.3.1
 
 ### Patch Changes

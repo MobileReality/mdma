@@ -1,5 +1,15 @@
 # @mobile-reality/mdma-agui
 
+## 0.4.0
+
+### Minor Changes
+
+- 9632bd9: Support AG-UI 1.x next to 0.0.x: the `@ag-ui/client` and `@ag-ui/core` peer ranges are now `>=0.0.30 <0.1.0 || ^1.0.0`. `MdmaActivity.detail` stays a string when a tool result arrives as content parts: each part goes on its own line and a non-text part shows as its type, such as `[image]`. Interrupt resumes now send the `status: 'resolved'` that AG-UI requires; the 1.x `HttpAgent` refuses to send a resume without it.
+
+### Patch Changes
+
+- 7282559: Resume a run parked on several interrupts with one `runAgent({ resume })` that carries every decision. AG-UI refuses a resume that leaves a pending interrupt out, so the bridge now keeps each decision until all of them are answered. If the resume fails, the decisions are kept and the interrupts are listed as waiting again.
+
 ## 0.3.1
 
 ### Patch Changes
