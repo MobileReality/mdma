@@ -23,7 +23,8 @@ export function parkInterrupts(interrupts: readonly AguiInterrupt[]): ParkedInte
  * `metadata.componentId`, then an `id` equal to the component id (the simplest BE convention), then
  * whatever the component answered before, and finally the lone interrupt still waiting. Answered
  * interrupts stay matchable so that a changed decision replaces the earlier one instead of
- * reaching that last fallback.
+ * reaching that last fallback, which in a set of several also skips an interrupt that names another
+ * component.
  */
 export function matchInterrupts(
   parked: ParkedInterrupts,
@@ -39,7 +40,9 @@ export function matchInterrupts(
     );
     if (answered.length > 0) return answered;
   }
-  return parked.waiting.length === 1 ? parked.waiting : [];
+  if (parked.waiting.length !== 1) return [];
+  const namesAnotherComponent = typeof parked.waiting[0].metadata?.componentId === 'string';
+  return parked.all.length > 1 && namesAnotherComponent ? [] : parked.waiting;
 }
 
 export function recordDecision(

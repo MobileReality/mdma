@@ -214,6 +214,8 @@ export function createMdmaAgentBridge(
   let customSeq = 0;
   /** The human-in-the-loop interrupts the most recent run parked on, until they are resumed. */
   let parked = parkInterrupts([]);
+  /** The answered set whose resume is in flight. */
+  let resuming: ParkedInterrupts | undefined;
   let actionSeq = 0;
   let finishedRuns = 0;
   /** Agent shared state (Phase 4) — hydrates new MDMA stores; updated by STATE_SNAPSHOT/DELTA. */
@@ -293,11 +295,13 @@ export function createMdmaAgentBridge(
 
   /** Resume with every decision of a fully answered set, or put the set back if that fails. */
   async function resumeParked(answered: ParkedInterrupts): Promise<void> {
+    resuming = answered;
     setParked(parkInterrupts([]));
     const finishedBefore = finishedRuns;
     try {
       await agent.runAgent({ resume: resumeEntries(answered) });
     } finally {
+      if (resuming === answered) resuming = undefined;
       // `runAgent` also resolves on RUN_ERROR and on abort, so only RUN_FINISHED proves that the
       // agent took the decisions. They are kept: acting on any answered component sends them again.
       if (!disposed && finishedRuns === finishedBefore) {
@@ -312,7 +316,7 @@ export function createMdmaAgentBridge(
     if (!state || disposed) return;
 
     const order = ++actionSeq;
-    const parkedAtAction = parked;
+    const parkedAtAction = parked.all.length > 0 ? parked : resuming;
     const decision = await options.onAction?.(action, state);
     if (decision === false) return; // host takes over (e.g. resolves an interrupt)
 
@@ -324,11 +328,12 @@ export function createMdmaAgentBridge(
     const mode = options.resumeMode ?? 'auto';
     // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
     // instead of opening a fresh user turn. AG-UI only accepts a resume that covers every pending
-    // interrupt, so decisions are held until the last one arrives. An action taken on an earlier
-    // parked set must not answer the current one.
-    const isStale = parkedAtAction.all.length > 0 && parkedAtAction !== parked;
-    const matched =
-      mode === 'user-turn' || isStale ? [] : matchInterrupts(parked, action.componentId);
+    // interrupt, so decisions are held until the last one arrives.
+    const isStale = parkedAtAction !== undefined && parkedAtAction !== parked;
+    // An action taken on an earlier parked set must not reach the current one, as an answer or as a
+    // user message.
+    if (mode !== 'user-turn' && isStale && parked.all.length > 0) return;
+    const matched = mode === 'user-turn' ? [] : matchInterrupts(parked, action.componentId);
     if (matched.length > 0) {
       const waitingBefore = parked.waiting.length;
       recordDecision(parked, matched, {

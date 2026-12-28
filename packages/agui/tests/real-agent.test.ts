@@ -428,6 +428,45 @@ describe('a run parked on several interrupts', () => {
     expect(waitingIds()).toEqual(['gate1', 'form1']);
   });
 
+  it('drops an action taken during the resume once the run parks on a new set', async () => {
+    const { agent, requests, waitingIds, approve, submit } = await parkOn(BOTH, {
+      runs: [[parkedOn({ id: 'next' })]],
+      onAction: async (action) => {
+        if (JSON.stringify(action).includes('late@example.com')) await settle();
+      },
+    });
+    agent.subscribe({ onRunStartedEvent: () => submit('late@example.com') });
+    approve('ada');
+    submit('ada@example.com');
+    await settle();
+    await settle();
+
+    expect(waitingIds()).toEqual(['next']);
+    expect(requests).toHaveLength(2);
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([]);
+  });
+
+  it('does not let an unrelated component answer an interrupt that names another one', async () => {
+    const { requests, waitingIds, submit, bridge } = await parkOn(
+      [
+        { id: 'x', metadata: { componentId: 'form1' } },
+        { id: 'y', metadata: { componentId: 'gate1' } },
+      ],
+      { resumeMode: 'interrupt' },
+    );
+    submit('ada@example.com');
+    await settle();
+    bridge.documents.get('m1')?.store.dispatch({
+      type: 'ACTION_TRIGGERED',
+      componentId: 'other-button',
+      actionId: 'refresh',
+      payload: {},
+    });
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(waitingIds()).toEqual(['y']);
+  });
+
   it('sends nothing after dispose', async () => {
     const { requests, waitingIds, approve, submit, bridge } = await parkOn(BOTH);
     approve('ada');
