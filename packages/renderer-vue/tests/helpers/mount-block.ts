@@ -1,6 +1,10 @@
 import { mount } from '@vue/test-utils';
 import { defineComponent, h, type Component } from 'vue';
-import type { DataSourceMap, DocumentStore } from '@mobile-reality/mdma-runtime';
+import type {
+  DataSourceMap,
+  DocumentStore,
+  DocumentStoreOptions,
+} from '@mobile-reality/mdma-runtime';
 import type { MdmaBlock, MdmaComponent } from '@mobile-reality/mdma-spec';
 import { MdmaProvider, type DataSources } from '../../src/context/MdmaProvider.js';
 import {
@@ -19,6 +23,7 @@ export interface MountBlockOptions {
   elementOverrides?: ElementOverrides;
   customVariants?: CustomVariants;
   storeDataSources?: DataSourceMap;
+  policy?: DocumentStoreOptions['policy'];
 }
 
 /**
@@ -31,7 +36,10 @@ export async function mountBlock(
   Renderer: Component,
   options: MountBlockOptions = {},
 ) {
-  const { ast, store } = await parseDoc(markdown, { dataSources: options.storeDataSources });
+  const { ast, store } = await parseDoc(markdown, {
+    dataSources: options.storeDataSources,
+    policy: options.policy,
+  });
   const block = ast.children.find(
     (child): child is MdmaBlock => (child as { type?: string }).type === 'mdmaBlock',
   );
@@ -47,6 +55,8 @@ export async function mountBlock(
           component,
           componentState: componentState.value,
           dispatch: (action: Parameters<DocumentStore['dispatch']>[0]) => store.dispatch(action),
+          checkPolicy: (action: Parameters<DocumentStore['checkPolicy']>[0]) =>
+            store.checkPolicy(action),
           resolveBinding: (expr: string) => store.resolveBinding(expr),
         });
     },

@@ -6,6 +6,7 @@ import {
   AttachableRegistry,
   createDocumentStore,
   type DataSourceMap,
+  type DocumentStoreOptions,
 } from '@mobile-reality/mdma-runtime';
 import { registerAllCoreAttachables } from '@mobile-reality/mdma-attachables-core';
 import type { MdmaRoot } from '@mobile-reality/mdma-spec';
@@ -19,12 +20,12 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMdma, {});
  */
 export async function parseDoc(
   markdown: string,
-  options: { dataSources?: DataSourceMap } = {},
+  options: { dataSources?: DataSourceMap; policy?: DocumentStoreOptions['policy'] } = {},
 ): Promise<{ ast: MdmaRoot; store: ReturnType<typeof createDocumentStore> }> {
   const ast = await parseAst(markdown);
   const registry = new AttachableRegistry();
   registerAllCoreAttachables(registry);
-  return { ast, store: createDocumentStore(ast, { registry, dataSources: options.dataSources }) };
+  return { ast, store: createDocumentStore(ast, { registry, ...options }) };
 }
 
 /** Parse markdown into an AST without creating a store — for streamed re-parses. */

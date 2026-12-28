@@ -317,7 +317,13 @@ if (report.summary.failed > 0) {
   throw new Error(`Compliance check failed: ${report.summary.failed} failures`);
 }
 
-// 3. Create store with policy enforcement
+// 3. Set up chained audit log for tamper-evident logging
+const auditLog = new ChainedEventLog(
+  crypto.randomUUID(),
+  'doc-001',
+);
+
+// 4. Create store with policy enforcement: it blocks the actions this policy denies
 const registry = new AttachableRegistry();
 registerAllCoreAttachables(registry);
 
@@ -333,14 +339,16 @@ const store = createDocumentStore(ast, {
     ],
     defaultEffect: 'allow',
   },
+  // Denied actions never reach the event bus, so record them here
+  onPolicyViolation: ({ action, policyAction }) => {
+    auditLog.append({
+      eventType: 'policy_violation',
+      componentId: action.componentId,
+      payload: { action: action.type, policyAction },
+    });
+  },
   registry,
 });
-
-// 4. Set up chained audit log for tamper-evident logging
-const auditLog = new ChainedEventLog(
-  crypto.randomUUID(),
-  'doc-001',
-);
 
 // Mirror store events to the chained log
 store.getEventBus().onAny((action) => {
@@ -359,3 +367,5 @@ setInterval(() => {
   }
 }, 60_000);
 ```
+
+The store enforces a policy only when you pass one. Without the `policy` option it blocks nothing, and the default policy is only available for your code to ask through `store.getPolicyEngine()`. See [Policies](../getting-started/concepts.md#policies) for the reason, and for how rule names map to store actions.

@@ -1,12 +1,14 @@
 import type { Component, PropType } from 'vue';
 import type { MdmaComponent, StoreAction } from '@mobile-reality/mdma-spec';
-import type { ComponentState } from '@mobile-reality/mdma-runtime';
+import type { ComponentState, PolicyViolation } from '@mobile-reality/mdma-runtime';
 
 /** The props every block renderer receives from `MdmaBlock`. */
 export interface MdmaBlockRendererProps {
   component: MdmaComponent;
   componentState: ComponentState | undefined;
   dispatch: (action: StoreAction) => void;
+  /** Tells whether the store's policy denies an action. Unset when a host renders without it. */
+  checkPolicy?: (action: StoreAction) => PolicyViolation | undefined;
   resolveBinding: (expr: string) => unknown;
 }
 
@@ -37,6 +39,10 @@ export const blockRendererProps = {
   component: { type: Object as PropType<MdmaComponent>, required: true as const },
   componentState: { type: Object as PropType<ComponentState>, default: undefined },
   dispatch: { type: Function as PropType<(action: StoreAction) => void>, required: true as const },
+  checkPolicy: {
+    type: Function as PropType<(action: StoreAction) => PolicyViolation | undefined>,
+    default: undefined,
+  },
   resolveBinding: {
     type: Function as PropType<(expr: string) => unknown>,
     required: true as const,

@@ -420,7 +420,7 @@ store.dispatch({
 
 ## webhook
 
-Makes an HTTP request when triggered by an action. Subject to policy enforcement -- blocked in preview environments by default.
+Describes an HTTP request triggered by an action. The host makes the request; the store blocks the trigger when a policy passed to it denies `webhook_call`.
 
 ### Properties
 
@@ -465,30 +465,31 @@ trigger: send-data
 
 ### Policy Enforcement
 
-The webhook handler calls `ctx.policy.enforce('webhook_call')` before executing. With the default policy, webhook calls are denied in the `preview` environment:
-
-```typescript
-// Default policy rule:
-{
-  action: 'webhook_call',
-  environments: ['preview'],
-  effect: 'deny',
-  reason: 'External webhook calls are blocked in preview',
-}
-```
-
-To allow webhooks in a specific environment, configure the policy when creating the document store:
+Triggering a webhook dispatches `INTEGRATION_CALLED` with `integrationId: 'webhook'`, which a policy knows as `webhook_call`. To block webhooks in an environment, pass a policy when creating the document store:
 
 ```typescript
 const store = createDocumentStore(ast, {
-  environment: 'production',
+  environment: 'preview',
   policy: {
     version: 1,
-    rules: [],
+    rules: [
+      {
+        action: 'webhook_call',
+        environments: ['preview'],
+        effect: 'deny',
+        reason: 'External webhook calls are blocked in preview',
+      },
+    ],
     defaultEffect: 'allow',
   },
 });
 ```
+
+A denied trigger does not reach event bus listeners, so nothing calls the URL. It is logged as `policy_violation`, `onPolicyViolation` is called, and the built-in renderers show "Webhook: denied".
+
+This covers the webhook's own trigger button. If your app calls the URL when it sees the `trigger` action ID, for example after a form submit, the store sees only that `ACTION_TRIGGERED`. Call `store.getPolicyEngine().enforce('webhook_call')` before the request, or add a rule that names the action ID.
+
+Without the `policy` option the trigger is never blocked, although the default policy denies `webhook_call` in `preview`. Hosts that rely on it have to ask `store.getPolicyEngine()` themselves, or pass `policy: createDefaultPolicy()`. See [Policies](../getting-started/concepts.md#policies).
 
 ---
 

@@ -17,7 +17,8 @@ export const formHandler: AttachableHandler = {
     const form = FormComponentSchema.parse(props);
     const values: Record<string, unknown> = {};
     for (const field of form.fields) {
-      values[field.name] = field.defaultValue ?? (field.type === 'checkbox' ? false : '');
+      // hosts submit these values, so a field nobody filled in must stay absent
+      if (field.defaultValue !== undefined) values[field.name] = field.defaultValue;
     }
     return {
       id: form.id,

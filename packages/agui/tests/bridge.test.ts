@@ -579,6 +579,41 @@ describe('createMdmaAgentBridge — shared state (Phase 4)', () => {
     bridge.dispose();
   });
 
+  it('applies state that equals the initial value of a core handler, once', async () => {
+    const agent = new FakeAgent();
+    const bridge = createMdmaAgentBridge(agent, { throttleMs: 0 });
+    agent.emitContent('m1', APPROVAL_DOC);
+    await bridge.flush();
+    const { store } = bridge.documents.get('m1')!;
+    expect(store.resolveBinding('{{gate1.status}}')).toBeUndefined();
+
+    agent.emitStateSnapshot({ gate1: { status: 'pending' } });
+    agent.emitStateSnapshot({ gate1: { status: 'pending' } });
+
+    expect(store.resolveBinding('{{gate1.status}}')).toBe('pending');
+    expect(store.getEventLog().size()).toBe(1);
+    bridge.dispose();
+  });
+
+  it('does not apply an approval again when the agent echoes it', async () => {
+    const agent = new FakeAgent();
+    const bridge = createMdmaAgentBridge(agent, { throttleMs: 0 });
+    agent.emitContent('m1', APPROVAL_DOC);
+    await bridge.flush();
+    const { store } = bridge.documents.get('m1')!;
+    store.dispatch({
+      type: 'APPROVAL_DENIED',
+      componentId: 'gate1',
+      actor: { id: 'u' },
+      reason: 'no',
+    });
+
+    agent.emitStateSnapshot({ gate1: { status: 'denied', deniedReason: 'no' } });
+
+    expect(store.getEventLog().size()).toBe(1);
+    bridge.dispose();
+  });
+
   it('applies a STATE_DELTA (add/replace/remove) and notifies onState', () => {
     const agent = new FakeAgent();
     let updates = 0;

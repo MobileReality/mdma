@@ -17,6 +17,7 @@ export const MdmaBlock = memo(function MdmaBlock({ block, renderers }: MdmaBlock
 
   // Stable callbacks so memoized child renderers don't re-render unnecessarily
   const dispatch = useCallback((action: StoreAction) => store.dispatch(action), [store]);
+  const checkPolicy = useCallback((action: StoreAction) => store.checkPolicy(action), [store]);
   const resolveBinding = useCallback((expr: string) => store.resolveBinding(expr), [store]);
 
   const Renderer = renderers?.[block.component.type] ?? defaultRenderers[block.component.type];
@@ -36,6 +37,7 @@ export const MdmaBlock = memo(function MdmaBlock({ block, renderers }: MdmaBlock
       component={block.component}
       componentState={componentState}
       dispatch={dispatch}
+      checkPolicy={checkPolicy}
       resolveBinding={resolveBinding}
     />
   );

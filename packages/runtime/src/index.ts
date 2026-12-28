@@ -36,12 +36,18 @@ export {
   createDefaultPolicy,
   type PolicyEvaluationResult,
 } from './policy/policy-engine.js';
+export type { PolicyViolation } from './policy/policy-violation.js';
 export {
   AttachableRegistry,
   type AttachableHandler,
   type AttachableContext,
   type ComponentState,
 } from './attachable/registry.js';
+export {
+  HandlerChainLimitError,
+  type HandlerErrorInfo,
+  type HandlerHook,
+} from './attachable/handler-runner.js';
 export {
   registerCustomComponent,
   type CustomComponentRegistration,

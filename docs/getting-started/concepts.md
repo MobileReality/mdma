@@ -145,7 +145,7 @@ State changes flow through typed actions dispatched to the document store:
 | `COMPONENT_RENDERED` | `componentId` | Component mounted in UI |
 | `APPROVAL_GRANTED` | `componentId`, `actor` | Approval gate approved |
 | `APPROVAL_DENIED` | `componentId`, `actor`, `reason` | Approval gate denied |
-| `INTEGRATION_CALLED` | `componentId`, `integrationId`, `result` | Webhook or external call completed |
+| `INTEGRATION_CALLED` | `componentId`, `integrationId`, `result` | Webhook triggered by the user, or a record of an external call that completed |
 
 ## Policies
 
@@ -186,7 +186,37 @@ engine.enforce('webhook_call');
 // throws PolicyViolationError
 ```
 
-This prevents unsafe operations (live webhook calls, email sends) from running in development or preview environments while allowing them in production.
+### What the document store enforces
+
+Pass a policy to the store, and the store refuses the side effects it denies:
+
+```typescript
+const store = createDocumentStore(ast, {
+  environment: 'preview',
+  policy,
+  onPolicyViolation: ({ policyAction, reason }) => showNotice(policyAction, reason),
+});
+```
+
+A denied action does not reach event bus listeners, handlers or component state. The event log records it as `policy_violation`, redacted like any other entry, and subscribers of the store are notified so that they can pick the entry up.
+
+Rules name the actions as follows:
+
+| Store action | Name checked against the policy | `defaultEffect` applies |
+|---|---|---|
+| `INTEGRATION_CALLED` | `webhook_call` when `integrationId` is `webhook` (what the webhook component dispatches), otherwise the `integrationId` itself | yes |
+| `ACTION_TRIGGERED` | the `actionId`, if any rule names it | only if a rule names the `actionId`, also for another environment |
+| all others (typing, rendering, approvals) | never checked | no |
+
+- Names must match exactly. A rule for `send_email` stops a button with `onAction: send_email`, but not one with `onAction: send-email`. To block the webhook component, name the rule `webhook_call`; a rule named `webhook` does not match it.
+- `defaultEffect: 'deny'` does not disable buttons and forms, because the store cannot tell which action IDs cause side effects. Add a rule for each one that does, for example one that allows `send_email` in `production`: it is then denied everywhere else.
+- `INTEGRATION_CALLED` is checked also when your app dispatches it to record a call that already ran. If the policy denies its name, the `integrationId` and `result` are kept in the `policy_violation` entry. With `defaultEffect: 'deny'`, add an `allow` rule for every `integrationId` you record.
+
+`onPolicyViolation` receives every denied action as it was dispatched, so its values are not redacted. To find out beforehand, call `store.checkPolicy(action)`: it returns the violation, or `undefined` when the action is allowed, and logs nothing. Built-in webhook renderers use it to show "denied" instead of "triggered".
+
+### Without the `policy` option
+
+The store blocks nothing. `store.getPolicyEngine()` and `ctx.policy` in handlers then use a default policy, which denies `webhook_call` in `preview` and `send_email` in `preview` and `test`, and it is up to your code to ask them. The store does not enforce this policy on its own because `preview` is also the default environment: every app that sets neither option would lose its webhooks. To enforce it, pass it explicitly: `policy: createDefaultPolicy()`.
 
 ## Redaction
 

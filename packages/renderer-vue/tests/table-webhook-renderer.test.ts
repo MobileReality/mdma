@@ -111,4 +111,18 @@ trigger: notify-ops
         .some((e) => e.eventType === 'integration_called'),
     ).toBe(true);
   });
+
+  it('reports denied when the store policy blocks the call', async () => {
+    const { wrapper } = await mountBlock(WEBHOOK, WebhookRenderer, {
+      policy: {
+        version: 1,
+        rules: [{ action: 'webhook_call', environments: ['preview'], effect: 'deny' }],
+        defaultEffect: 'allow',
+      },
+    });
+    await wrapper.find('.mdma-webhook-trigger').trigger('click');
+
+    expect(wrapper.find('.mdma-webhook-status').text()).toBe('Webhook: denied');
+    expect(wrapper.find('.mdma-webhook-trigger').exists()).toBe(false);
+  });
 });

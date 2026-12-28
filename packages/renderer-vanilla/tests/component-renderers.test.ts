@@ -7,7 +7,8 @@ import { TableRenderer } from '../src/components/TableRenderer.js';
 import { TasklistRenderer } from '../src/components/TasklistRenderer.js';
 import { ThinkingRenderer } from '../src/components/ThinkingRenderer.js';
 import { WebhookRenderer } from '../src/components/WebhookRenderer.js';
-import { mdma } from './helpers/doc.js';
+import { mountMdmaDocument } from '../src/document/mount-document.js';
+import { mdma, parseDoc } from './helpers/doc.js';
 import { mountBlockFor } from './helpers/mount.js';
 
 describe('ButtonRenderer', () => {
@@ -192,6 +193,22 @@ describe('WebhookRenderer', () => {
       'Webhook: triggered',
     );
     expect(instance.el.querySelector('.mdma-webhook-trigger')).toBeNull();
+  });
+
+  it('reports denied when the store policy blocks it', async () => {
+    const { ast, store } = await parseDoc(HOOK, {
+      policy: {
+        version: 1,
+        rules: [{ action: 'webhook_call', environments: ['preview'], effect: 'deny' }],
+        defaultEffect: 'allow',
+      },
+    });
+    const container = document.createElement('div');
+    mountMdmaDocument(container, { ast, store });
+
+    container.querySelector<HTMLButtonElement>('.mdma-webhook-trigger')?.click();
+    expect(container.querySelector('.mdma-webhook-status')?.textContent).toBe('Webhook: denied');
+    expect(container.querySelector('.mdma-webhook-trigger')).toBeNull();
   });
 });
 

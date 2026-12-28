@@ -23,6 +23,7 @@ export function blockRendererProps(options: MountBlockOptions): MdmaBlockRendere
     component: block.component,
     componentState: store.getComponentState(block.component.id),
     dispatch: (action) => store.dispatch(action),
+    checkPolicy: (action) => store.checkPolicy(action),
     resolveBinding: (expr) => store.resolveBinding(expr),
     context: options.context ?? {},
     getDataState: (key) => store.getDataState(key),

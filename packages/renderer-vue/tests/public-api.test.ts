@@ -55,6 +55,7 @@ describe('public API', () => {
       'component',
       'componentState',
       'dispatch',
+      'checkPolicy',
       'resolveBinding',
     ]);
   });
