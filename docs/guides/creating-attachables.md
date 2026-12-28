@@ -248,16 +248,16 @@ interface AttachableContext {
 - `dispatch` -- send actions to the document store
 - `getState` -- read the current binding state
 - `resolveBinding` -- resolve a `{{binding.expression}}`
-- `policy.enforce` -- check policy before performing side effects (throws `PolicyViolationError` if denied)
+- `policy.enforce` -- check policy before performing side effects (throws `PolicyViolationError` if denied). Without a `policy` option on the store it checks the default policy
 
 ## Policy Enforcement
 
-Handlers that perform side effects (HTTP calls, email sends) should enforce policy before executing:
+The store cannot see what a handler does itself, so handlers that perform side effects (HTTP calls, email sends) should enforce policy before executing:
 
 ```typescript
 async onAction(ctx: AttachableContext, actionId: string) {
   if (actionId === 'execute') {
-    // This throws PolicyViolationError in preview/test environments
+    // Throws PolicyViolationError when the policy denies it (the default policy does in `preview`)
     ctx.policy.enforce('webhook_call');
 
     // Proceed with the actual call...
@@ -270,6 +270,15 @@ async onAction(ctx: AttachableContext, actionId: string) {
   }
 }
 ```
+
+A denial from `ctx.policy.enforce` goes to `onHandlerError`. It does not write a `policy_violation` entry, because no action was dispatched.
+
+When the host passes a `policy` to the store, the store also checks what is dispatched, by `store.dispatch` and `ctx.dispatch` alike:
+
+- `onAction` does not run for an `ACTION_TRIGGERED` whose `actionId` a rule denies.
+- An `INTEGRATION_CALLED` that the policy denies is not applied. `ctx.dispatch` does not throw: the store logs a `policy_violation` and calls `onPolicyViolation`. The name checked is the `integrationId`, so the example above also needs `timer` to be allowed if the policy has `defaultEffect: 'deny'`.
+
+See [Policies](../getting-started/concepts.md#policies) for the full mapping.
 
 ## Testing Handlers
 
