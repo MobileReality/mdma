@@ -157,6 +157,36 @@ exposes the pending set as `bridge.interrupts` and fires `onInterrupt`. Answerin
 interrupt refers to resolves **that** interrupt with `runAgent({ resume })`, so the parked run
 continues with its state intact instead of starting a fresh turn.
 
+AG-UI accepts a resume only when it covers every pending interrupt. When a run parks on several, the
+bridge keeps each decision until all of them have one, then sends them together in a single
+`runAgent({ resume })`:
+
+- `bridge.interrupts` and `onInterrupt` list only the interrupts still waiting for the user.
+- Until the resume goes out, acting on an answered component again replaces its earlier decision.
+  While the resume runs, acting on it again in the same document is ignored.
+- An answer to a new document (a message id the resumed run streamed first) waits for that run to
+  finish, then answers the interrupts it parked on, even if it reuses a component id. It never takes
+  an interrupt that names another component.
+- If no interrupt matches such an answer, the bridge adds it as a user message without starting a run,
+  because AG-UI refuses a run that leaves interrupts pending. The message goes out with the next
+  resume. The same goes for an action taken before a run parked whose `onAction` settles after it.
+  With `resumeMode: 'interrupt'` both are dropped.
+- An action in an older document waits too, but answers only an interrupt that names its component.
+  If the run parked on others, the action is dropped. The same holds for an action whose `onAction`
+  settles only after its interrupts are gone.
+- If the run finishes without interrupts, a waiting action resumes by `resumeMode`. If the resume it
+  waited for fails, it is dropped.
+- When several interrupts name the same component, one decision answers all of them.
+- Decisions belong to one parked set. They are dropped when a run finishes, with or without new
+  interrupts, and on `dispose()`, which also drops an action whose `onAction` is still pending.
+- An interrupt that no component can answer keeps the whole set waiting. The bridge never cancels it
+  for you.
+
+If the resume fails (a rejected call, a `RUN_ERROR`, or an abort), the bridge keeps the decisions and
+lists every interrupt as waiting again. Acting on any one of the components sends the whole set once
+more, with that component's new decision. The React approval gate hides its buttons once answered, so
+if a set holds only gates, offer a retry that dispatches the decision to the document `store` again.
+
 `resumeMode` controls how a user decision resumes the run:
 
 | Mode | Behavior |

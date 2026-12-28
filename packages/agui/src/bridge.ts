@@ -1,6 +1,18 @@
 import type { AttachableRegistry, DocumentStore } from '@mobile-reality/mdma-runtime';
 import type { MdmaRoot, StoreAction } from '@mobile-reality/mdma-spec';
 import { containsMdma } from './contains-mdma.js';
+import {
+  type Decision,
+  type ParkedInterrupts,
+  type ResumeInFlight,
+  isFullyAnswered,
+  matchInterrupts,
+  matchNamedInterrupts,
+  parkInterrupts,
+  recordDecision,
+  resumeEntries,
+  startResume,
+} from './parked-interrupts.js';
 import { parseMdma } from './parse.js';
 import { toolResultDetail } from './tool-result-detail.js';
 import type {
@@ -145,7 +157,10 @@ export interface MdmaAgentBridgeOptions {
    * - `user-turn` — always open a fresh user turn (`addMessage` + `runAgent`), the pre-Phase-3 behavior.
    */
   resumeMode?: 'auto' | 'interrupt' | 'user-turn';
-  /** Called when a run parks on human-in-the-loop interrupts, with the full pending set. */
+  /**
+   * Called with the interrupts still waiting for the user: when a run parks, when one is answered,
+   * and when a failed resume puts the set back.
+   */
   onInterrupt?: (interrupts: readonly AguiInterrupt[]) => void;
   /**
    * Override the default resume behavior entirely. When provided it fully replaces both the
@@ -204,8 +219,16 @@ export function createMdmaAgentBridge(
   let disposed = false;
   /** Fallback id counter for `CUSTOM`-delivered MDMA that omits its own `messageId`. */
   let customSeq = 0;
-  /** Human-in-the-loop interrupts the most recent run parked on, awaiting a user decision. */
-  let pendingInterrupts: AguiInterrupt[] = [];
+  /** The human-in-the-loop interrupts the most recent run parked on, until they are resumed. */
+  let parked = parkInterrupts([]);
+  /** The resume in flight. While it is set, `parked` is empty. */
+  let resuming: ResumeInFlight | undefined;
+  let resumesStarted = 0;
+  /** A finished run whose interrupts the AG-UI client has not registered yet. */
+  let closing: ResumeInFlight | undefined;
+  /** How many parked sets are gone, so that an action can tell whether it outlived one. */
+  let retiredSets = 0;
+  let actionSeq = 0;
   /** Agent shared state (Phase 4) — hydrates new MDMA stores; updated by STATE_SNAPSHOT/DELTA. */
   let sharedState: MdmaSharedState = {};
 
@@ -276,26 +299,123 @@ export function createMdmaAgentBridge(
     actionUnsubs.set(state.messageId, unsub);
   }
 
-  /**
-   * Find the parked interrupt a given component's decision answers. Prefers an explicit
-   * `metadata.componentId`, then an interrupt whose `id` equals the component id (the simplest BE
-   * convention), and finally — if exactly one interrupt is pending — that lone interrupt.
-   */
-  function matchInterrupt(componentId: string | undefined): AguiInterrupt | undefined {
-    if (pendingInterrupts.length === 0) return undefined;
-    if (componentId) {
-      const byMeta = pendingInterrupts.find((i) => i.metadata?.componentId === componentId);
-      if (byMeta) return byMeta;
-      const byId = pendingInterrupts.find((i) => i.id === componentId);
-      if (byId) return byId;
+  function setParked(next: ParkedInterrupts): void {
+    parked = next;
+    options.onInterrupt?.(parked.waiting);
+  }
+
+  /** Resume with every decision of a fully answered set, or put the set back if that fails. */
+  async function resumeParked(answered: ParkedInterrupts): Promise<void> {
+    const resume = startResume(answered);
+    resuming = resume;
+    resumesStarted += 1;
+    setParked(parkInterrupts([]));
+    try {
+      await agent.runAgent({ resume: resumeEntries(answered) });
+    } finally {
+      // `runAgent` also resolves on RUN_ERROR and on abort, so only RUN_FINISHED proves that the
+      // agent took the decisions. They are kept: acting on any answered component sends them again.
+      if (resuming === resume) {
+        resuming = undefined;
+        if (!disposed) {
+          answered.waiting = answered.all;
+          setParked(answered);
+        }
+      }
+      release(resume);
     }
-    return pendingInterrupts.length === 1 ? pendingInterrupts[0] : undefined;
+  }
+
+  function release(resume: ResumeInFlight): void {
+    if (closing === resume) closing = undefined;
+    resume.release();
+  }
+
+  function isRendered(componentId: string): boolean {
+    return [...documents.values()].some(({ store }) => store.getComponentState(componentId));
+  }
+
+  /**
+   * Whether an action belongs to a parked set that is gone. Such an action must not reach the agent
+   * as an answer to the next set, nor as a user message next to the decision it duplicates. The
+   * exception is a lone interrupt with nothing parked or resuming after it: that opens a user turn.
+   */
+  function isOutdated(parkedAtAction: ParkedInterrupts, componentId: string): boolean {
+    if (parkedAtAction === parked) return false;
+    if (parkedAtAction.all.length === 1 && parked.all.length === 0 && !resuming) return false;
+    return matchInterrupts(parkedAtAction, componentId, isRendered).length > 0;
+  }
+
+  /** Whether an action repeats a decision the resume in flight already carries. */
+  function repeatsResumed(
+    resume: ResumeInFlight | undefined,
+    componentId: string,
+    messageId: string,
+  ): boolean {
+    if (!resume || resume.newMessageIds.has(messageId)) return false;
+    return matchInterrupts(resume.answered, componentId, isRendered).length > 0;
+  }
+
+  /**
+   * Hold an action until no resume is in flight or closing: the interrupt a new document refers to
+   * arrives only with RUN_FINISHED. Resolves to whether the action may still reach the agent.
+   */
+  async function outlivesResumes(
+    first: ResumeInFlight,
+    componentId: string,
+    isNewDocument: boolean,
+    retiredAtAction: number,
+  ): Promise<boolean> {
+    let heldBy: ResumeInFlight | undefined = first;
+    while (heldBy) {
+      await heldBy.released;
+      const { next } = heldBy;
+      if (disposed) return false;
+      if (next) {
+        if (isOutdated(next, componentId)) return false;
+        const isNamed = matchNamedInterrupts(next, componentId).length > 0;
+        // An older document cannot refer to these interrupts unless one of them names its component.
+        const isOlder = !isNewDocument && retiredSets !== retiredAtAction;
+        if (next.all.length > 0 && isOlder && !isNamed) return false;
+        // Held actions are released together. The ones an interrupt names record their decision first.
+        if (!isNamed) await Promise.resolve();
+      } else if (!isNewDocument || heldBy === first) {
+        return false;
+      }
+      heldBy = resuming ?? closing;
+    }
+    return !disposed;
+  }
+
+  async function answerInterrupts(
+    matched: readonly AguiInterrupt[],
+    decision: Decision,
+    isHeld: boolean,
+  ): Promise<void> {
+    const answering = parked;
+    const waitingBefore = answering.waiting.length;
+    recordDecision(answering, matched, decision);
+    const isNewlyAnswered = answering.waiting.length < waitingBefore;
+    const startedBefore = resumesStarted;
+    // Let every action released together settle first: the latest decision wins, and the message of
+    // an unmatched one travels with the resume.
+    if (isHeld) await new Promise((resolve) => setTimeout(resolve, 0));
+    // Another held action may have sent this set already, and a refused resume puts it back.
+    if (parked !== answering || resumesStarted !== startedBefore) return;
+    if (isFullyAnswered(answering)) await resumeParked(answering);
+    else if (isNewlyAnswered) options.onInterrupt?.(answering.waiting);
   }
 
   async function handleAction(action: MdmaActionEvent, messageId: string): Promise<void> {
     const state = documents.get(messageId);
     if (!state || disposed) return;
 
+    const order = ++actionSeq;
+    const parkedAtAction = parked;
+    const resumingAtAction = resuming;
+    const retiredAtAction = retiredSets;
+    const { componentId } = action;
+    const isRepeated = repeatsResumed(resumingAtAction, componentId, messageId);
     const decision = await options.onAction?.(action, state);
     if (decision === false) return; // host takes over (e.g. resolves an interrupt)
 
@@ -304,38 +424,79 @@ export function createMdmaAgentBridge(
       return;
     }
 
-    const mode = options.resumeMode ?? 'auto';
-    // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
-    // instead of opening a fresh user turn. The resumed interrupt is removed from the pending set.
-    const interrupt = mode === 'user-turn' ? undefined : matchInterrupt(action.componentId);
-    if (interrupt) {
-      pendingInterrupts = pendingInterrupts.filter((i) => i.id !== interrupt.id);
-      options.onInterrupt?.(pendingInterrupts); // notify the reduced (possibly empty) set
-      await agent.runAgent({
-        // A denial is still an answer: `cancelled` would tell the agent nobody decided.
-        resume: [
-          { interruptId: interrupt.id, status: 'resolved', payload: serializeAction(action) },
-        ],
-      });
+    if (disposed || isRepeated) return;
+    if ((options.resumeMode ?? 'auto') === 'user-turn') {
+      await openUserTurn(action);
       return;
     }
-    if (mode === 'interrupt') return; // strict interrupt mode: nothing to resolve → do nothing
 
-    // Default resume: hand the decision back as a user turn and re-run the agent.
+    // Interrupt-based resume (Phase 3): resolve the parked run in place, preserving its state,
+    // instead of opening a fresh user turn. AG-UI only accepts a resume that covers every pending
+    // interrupt, so decisions are held until the last one arrives.
+    if (isOutdated(parkedAtAction, componentId)) return;
+    const isNewDocument = resumingAtAction?.newMessageIds.has(messageId) ?? false;
+    const heldBy = resumingAtAction ?? resuming ?? closing;
+    if (heldBy && !(await outlivesResumes(heldBy, componentId, isNewDocument, retiredAtAction))) {
+      return;
+    }
+
+    // Only the set an action was meant for may take it without naming its component.
+    const isMeantForParked = isNewDocument
+      ? parked === resumingAtAction?.next
+      : retiredSets === retiredAtAction;
+    const matched = isMeantForParked
+      ? matchInterrupts(parked, componentId, isRendered, isNewDocument || undefined)
+      : matchNamedInterrupts(parked, componentId);
+    if (matched.length > 0) {
+      const payload = serializeAction(action);
+      await answerInterrupts(matched, { componentId, payload, order }, heldBy !== undefined);
+      return;
+    }
+    if (options.resumeMode === 'interrupt') return; // strict: nothing to resolve → do nothing
+    if (parked.all.length > 0) {
+      if (!isMeantForParked && !isNewDocument) return;
+      if (isNewDocument || parked !== parkedAtAction) {
+        // AG-UI refuses a run that leaves interrupts pending. The message goes out with their resume.
+        addUserMessage(action);
+        return;
+      }
+    }
+    await openUserTurn(action);
+  }
+
+  /** Default resume: hand the decision back as a user turn and re-run the agent. */
+  async function openUserTurn(action: MdmaActionEvent): Promise<void> {
+    addUserMessage(action);
+    await agent.runAgent();
+  }
+
+  function addUserMessage(action: MdmaActionEvent): void {
     // `id` is required by AG-UI's Message schema, so always mint one.
     agent.addMessage({
       id: crypto.randomUUID(),
       role: 'user',
       content: JSON.stringify(serializeAction(action)),
     });
-    await agent.runAgent();
   }
 
   /** Capture interrupts when a run parks, then flush any final MDMA the run produced. */
   function onRunFinished(params: AguiRunFinishedParams): void {
+    // A run the host started itself replaces the parked set too.
+    const finished = resuming ?? (parked.all.length > 0 ? startResume(parked) : undefined);
+    resuming = undefined;
+    closing = finished;
+    if (finished) retiredSets += 1;
     if (params.outcome === 'interrupt' && Array.isArray(params.interrupts)) {
-      pendingInterrupts = params.interrupts;
-      options.onInterrupt?.(pendingInterrupts);
+      setParked(parkInterrupts(params.interrupts));
+    } else if (parked.all.length > 0) {
+      setParked(parkInterrupts([]));
+    }
+    if (finished) {
+      finished.next = parked;
+      // The AG-UI client registers the new interrupts only after every subscriber has seen
+      // RUN_FINISHED, and refuses a resume for them before that. A subscriber that handles the event
+      // for longer than a macrotask makes that resume fail, which lists the interrupts as waiting.
+      setTimeout(() => release(finished), 0);
     }
     void flush();
   }
@@ -352,6 +513,7 @@ export function createMdmaAgentBridge(
     if (!buf) {
       buf = { latest: text, lastParseAt: 0, timer: null, seq: 0, applied: 0, origin };
       pending.set(messageId, buf);
+      resuming?.newMessageIds.add(messageId);
     } else {
       buf.latest = text;
       buf.origin = origin;
@@ -565,7 +727,7 @@ export function createMdmaAgentBridge(
     activity.length = 0;
     activityById.clear();
     runningStepId.clear();
-    pendingInterrupts = [];
+    parked = parkInterrupts([]);
     sharedState = {};
   }
 
@@ -573,7 +735,7 @@ export function createMdmaAgentBridge(
     documents,
     activity,
     get interrupts() {
-      return pendingInterrupts;
+      return parked.waiting;
     },
     get state() {
       return sharedState;
