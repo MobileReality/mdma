@@ -12,6 +12,8 @@ import { serializeFiles } from './serialize-files.js';
 import { redactPayload, type RedactionContext } from '../redaction/redactor.js';
 import { PolicyEngine, createDefaultPolicy } from '../policy/policy-engine.js';
 import type { AttachableRegistry, ComponentState } from '../attachable/registry.js';
+import { HandlerRunner, type HandlerErrorInfo } from '../attachable/handler-runner.js';
+import { SensitivityTracker } from '../redaction/sensitivity-tracker.js';
 import {
   DataSourceManager,
   type DataSourceInput,
@@ -30,7 +32,14 @@ export interface DocumentStoreOptions {
   documentId?: string;
   environment?: string;
   policy?: import('@mobile-reality/mdma-spec').Policy;
+  /** Handlers whose `initialize`, `onAction` and `onStateChange` run for matching components. */
   registry?: AttachableRegistry;
+  /**
+   * Called when a handler hook throws or rejects; the store update it reacted to is kept. Without
+   * it, the failure is written to `console.error` without the error message, which may quote
+   * sensitive values.
+   */
+  onHandlerError?: (info: HandlerErrorInfo) => void;
   /**
    * Seed component values when the store is created (e.g. restoring a persisted conversation
    * fetched from a backend). Keyed by component id → its `values` map, mirroring the shape under
@@ -170,6 +179,7 @@ export function createDocumentStore(
     }
     if (state.bindings[slot.field] === current) delete state.bindings[slot.field];
     dataManager.onBindingsChanged(state.bindings);
+    if (!disposed) handlers?.stateChanged(comp, handlers.currentChain);
   }
 
   function unregisterComponentDataSlots(id: string) {
@@ -207,8 +217,43 @@ export function createDocumentStore(
     sensitiveFields: new Set<string>(),
   };
 
+  const sensitivity = new SensitivityTracker();
+  const handlers = options.registry
+    ? new HandlerRunner({
+        registry: options.registry,
+        policy: { enforce: (action) => policy.enforce(action) },
+        getState: () => state.bindings,
+        resolveBinding: (expr) => resolveValue(expr, state.bindings),
+        dispatch: (action, chain) => {
+          if (!disposed) applyAction(action, chain);
+        },
+        onError: options.onHandlerError,
+      })
+    : undefined;
+
+  function buildComponents(build: () => void) {
+    const run = () => dataManager.runBatch(state.bindings, build);
+    if (handlers) handlers.runInitialization(run);
+    else run();
+  }
+
+  function addComponent(comp: MdmaBlock['component'], base: ComponentState) {
+    const compState = handlers ? handlers.initialize(comp, base) : base;
+    applyInitialState(compState);
+    state.components.set(comp.id, compState);
+    trackForHandlers(comp, compState);
+    syncComponentDataSlots(comp);
+  }
+
+  function trackForHandlers(comp: MdmaBlock['component'], compState: ComponentState) {
+    if (!handlers) return;
+    handlers.attach(comp);
+    sensitivity.trackComponent(comp);
+    sensitivity.trackValues(compState);
+  }
+
   // Initialize components from AST
-  dataManager.runBatch(state.bindings, () => {
+  buildComponents(() => {
     for (const child of ast.children) {
       if (isMdmaBlock(child)) {
         const comp = child.component;
@@ -243,14 +288,12 @@ export function createDocumentStore(
           }
         }
 
-        applyInitialState(compState);
-        state.components.set(comp.id, compState);
-        syncComponentDataSlots(comp);
+        addComponent(comp, compState);
       }
     }
   });
 
-  function logAction(action: StoreAction) {
+  function logAction(action: StoreAction, chain: number) {
     const eventTypeMap: Record<StoreAction['type'], EventType> = {
       FIELD_CHANGED: 'field_changed',
       ACTION_TRIGGERED: 'action_triggered',
@@ -263,6 +306,18 @@ export function createDocumentStore(
     const payload = serializeFiles({ ...action }) as Record<string, unknown>;
     payload.type = undefined;
     payload.componentId = undefined;
+
+    // `redactPayload` throws for a sensitive component, so its handlers could never run
+    if (handlers && (chain > 0 || sensitivity.isSensitiveComponent(action.componentId))) {
+      const changedField = action.type === 'FIELD_CHANGED' ? action.field : undefined;
+      eventLog.append({
+        eventType: eventTypeMap[action.type],
+        componentId: action.componentId,
+        ...sensitivity.redact(payload, action.componentId, changedField),
+        actor: 'actor' in action ? sensitivity.redactValue(action.actor) : undefined,
+      });
+      return;
+    }
 
     // For FIELD_CHANGED, check if the field itself is sensitive
     let effectiveCtx = redactionCtx;
@@ -289,6 +344,91 @@ export function createDocumentStore(
     });
   }
 
+  /** `chain` is 0 for the host's own actions and counts up for those handlers dispatch. */
+  function applyAction(action: StoreAction, chain: number) {
+    // Log the action
+    logAction(action, chain);
+
+    // Emit on bus
+    eventBus.emit(action);
+
+    const before = state.components.get(action.componentId);
+    const previous = before && { values: before.values, touched: before.touched };
+
+    // Process the action
+    switch (action.type) {
+      case 'FIELD_CHANGED': {
+        const comp = state.components.get(action.componentId);
+        if (comp) {
+          comp.values = { ...comp.values, [action.field]: action.value };
+          comp.touched = true;
+          // Store both flat (for backward compat) and nested (for {{componentId.field}} resolution)
+          state.bindings[action.field] = action.value;
+          if (
+            !state.bindings[action.componentId] ||
+            typeof state.bindings[action.componentId] !== 'object'
+          ) {
+            state.bindings[action.componentId] = {};
+          }
+          (state.bindings[action.componentId] as Record<string, unknown>)[action.field] =
+            action.value;
+          dataManager.onBindingsChanged(state.bindings);
+        }
+        break;
+      }
+      case 'COMPONENT_RENDERED': {
+        // No state change needed
+        break;
+      }
+      case 'APPROVAL_GRANTED': {
+        const comp = state.components.get(action.componentId);
+        if (comp) {
+          comp.values = { ...comp.values, status: 'approved', approvedBy: action.actor };
+          state.bindings[`${action.componentId}.status`] = 'approved';
+          dataManager.onBindingsChanged(state.bindings);
+        }
+        break;
+      }
+      case 'APPROVAL_DENIED': {
+        const comp = state.components.get(action.componentId);
+        if (comp) {
+          comp.values = {
+            ...comp.values,
+            status: 'denied',
+            deniedBy: action.actor,
+            deniedReason: action.reason,
+          };
+          state.bindings[`${action.componentId}.status`] = 'denied';
+          dataManager.onBindingsChanged(state.bindings);
+        }
+        break;
+      }
+      case 'ACTION_TRIGGERED':
+      case 'INTEGRATION_CALLED':
+        // Handled by attachable handlers
+        break;
+    }
+
+    runHandlers(action, previous, chain);
+    notify();
+  }
+
+  function runHandlers(
+    action: StoreAction,
+    previous: Pick<ComponentState, 'values' | 'touched'> | undefined,
+    chain: number,
+  ) {
+    const comp = state.components.get(action.componentId);
+    if (!handlers || disposed || !comp || !previous) return;
+    if (action.type === 'ACTION_TRIGGERED') {
+      handlers.actionTriggered(action, chain);
+      return;
+    }
+    if (comp.touched === previous.touched && sameValues(comp.values, previous.values)) return;
+    sensitivity.trackValues(comp);
+    handlers.stateChanged(comp, chain);
+  }
+
   const store: DocumentStore = {
     getState() {
       return state;
@@ -307,67 +447,7 @@ export function createDocumentStore(
     },
 
     dispatch(action) {
-      // Log the action
-      logAction(action);
-
-      // Emit on bus
-      eventBus.emit(action);
-
-      // Process the action
-      switch (action.type) {
-        case 'FIELD_CHANGED': {
-          const comp = state.components.get(action.componentId);
-          if (comp) {
-            comp.values = { ...comp.values, [action.field]: action.value };
-            comp.touched = true;
-            // Store both flat (for backward compat) and nested (for {{componentId.field}} resolution)
-            state.bindings[action.field] = action.value;
-            if (
-              !state.bindings[action.componentId] ||
-              typeof state.bindings[action.componentId] !== 'object'
-            ) {
-              state.bindings[action.componentId] = {};
-            }
-            (state.bindings[action.componentId] as Record<string, unknown>)[action.field] =
-              action.value;
-            dataManager.onBindingsChanged(state.bindings);
-          }
-          break;
-        }
-        case 'COMPONENT_RENDERED': {
-          // No state change needed
-          break;
-        }
-        case 'APPROVAL_GRANTED': {
-          const comp = state.components.get(action.componentId);
-          if (comp) {
-            comp.values = { ...comp.values, status: 'approved', approvedBy: action.actor };
-            state.bindings[`${action.componentId}.status`] = 'approved';
-            dataManager.onBindingsChanged(state.bindings);
-          }
-          break;
-        }
-        case 'APPROVAL_DENIED': {
-          const comp = state.components.get(action.componentId);
-          if (comp) {
-            comp.values = {
-              ...comp.values,
-              status: 'denied',
-              deniedBy: action.actor,
-              deniedReason: action.reason,
-            };
-            state.bindings[`${action.componentId}.status`] = 'denied';
-            dataManager.onBindingsChanged(state.bindings);
-          }
-          break;
-        }
-        case 'ACTION_TRIGGERED':
-        case 'INTEGRATION_CALLED':
-          // Handled by attachable handlers
-          break;
-      }
-
-      notify();
+      applyAction(action, handlers?.currentChain ?? 0);
     },
 
     subscribe(listener) {
@@ -409,12 +489,13 @@ export function createDocumentStore(
         if (!newIds.has(id)) {
           state.components.delete(id);
           redactionCtx.sensitiveComponents.delete(id);
+          handlers?.detach(id);
           unregisterComponentDataSlots(id);
         }
       }
 
       // Add new components, preserve existing ones
-      dataManager.runBatch(state.bindings, () => {
+      buildComponents(() => {
         for (const child of newAst.children) {
           if (!isMdmaBlock(child)) continue;
           const comp = child.component;
@@ -424,7 +505,8 @@ export function createDocumentStore(
           // earlier partial parse produced a placeholder/truncated type (e.g. `approval-gat` before
           // the streamed `approval-gate` completed), so fall through and re-initialize from scratch.
           const existing = state.components.get(comp.id);
-          if (existing && existing.type === comp.type) {
+          if (existing && existing.type === comp.type && !handlers?.isOtherVariant(comp)) {
+            trackForHandlers(comp, existing);
             syncComponentDataSlots(comp);
             continue;
           }
@@ -467,9 +549,7 @@ export function createDocumentStore(
             }
           }
 
-          applyInitialState(compState);
-          state.components.set(comp.id, compState);
-          syncComponentDataSlots(comp);
+          addComponent(comp, compState);
         }
       });
 
@@ -509,6 +589,15 @@ export function createDocumentStore(
   };
 
   return store;
+}
+
+function sameValues(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  if (a === b) return true;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
+  );
 }
 
 function isMdmaBlock(node: unknown): node is MdmaBlock {

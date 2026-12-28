@@ -42,6 +42,7 @@ export {
   type AttachableContext,
   type ComponentState,
 } from './attachable/registry.js';
+export type { HandlerErrorInfo, HandlerHook } from './attachable/handler-runner.js';
 export {
   registerCustomComponent,
   type CustomComponentRegistration,
