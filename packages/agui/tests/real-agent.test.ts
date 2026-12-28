@@ -114,7 +114,13 @@ async function parkOn(
   };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/**
+ * Let everything already started finish. The bridge and the client hand over through chained timers,
+ * so this counts event-loop turns: a fixed delay runs out first on a slow machine.
+ */
+async function settle() {
+  for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 1));
+}
 
 /** A pause in a scripted run, held until the test calls `resume`. */
 function pause() {
