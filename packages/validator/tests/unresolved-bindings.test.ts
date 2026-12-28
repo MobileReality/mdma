@@ -95,6 +95,13 @@ describe('unresolved bindings', () => {
     });
   });
 
+  it('does not report a name that a truncated earlier message could hold', () => {
+    const truncated = FORM.slice(0, -3);
+    expect(findings(callout('{{user-form.phone}}'), { priorMessages: [truncated] })).toHaveLength(
+      0,
+    );
+  });
+
   describe('with priorComponentIds', () => {
     const options = { priorComponentIds: ['user-form'] };
 
@@ -137,6 +144,37 @@ columns:
 data: "{{escalation_history}}"
 \`\`\``;
     expect(findings(table, { priorMessages: [] })).toHaveLength(0);
+  });
+
+  it.each([{}, { priorMessages: [] }, { priorComponentIds: ['user-form'] }])(
+    'does not take a table for a misspelling of the host data it shows (%j)',
+    (options) => {
+      const table = `\`\`\`mdma
+type: table
+id: escalation-history
+columns:
+  - key: action
+    header: Action
+data: "{{escalation_history}}"
+\`\`\``;
+      expect(findings(table, options)).toHaveLength(0);
+    },
+  );
+
+  it('does not take a component for a misspelling of an earlier field it shows', () => {
+    const markdown = callout('{{incident_summary}}').replace('id: summary', 'id: incident-summary');
+    expect(findings(markdown)).toHaveLength(0);
+  });
+
+  it('reports a dotted path whose component ID uses other separators', () => {
+    const issues = findings(`${FORM}\n\n${callout('{{user_form.user_email}}')}`);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message).toContain('did you mean "user-form"');
+  });
+
+  it('handles a component type named after an object property', () => {
+    const odd = '```mdma\ntype: constructor\nid: odd\n```';
+    expect(findings(callout('{{other.field}}'), { priorMessages: [odd] })).toHaveLength(1);
   });
 
   describe('with auto-fix', () => {

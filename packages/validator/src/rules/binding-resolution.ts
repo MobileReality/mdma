@@ -71,7 +71,10 @@ function checkBinding(
 
   if (targets.names.has(root)) return null;
 
-  const nearMatch = findNearMatch(root, [...targets.names, ...targets.components.keys()]);
+  // A component is often named after the value it shows (`id: order-history`, `{{order_history}}`),
+  // so its ID is a likely target only for a dotted path from another component
+  const otherIds = [...targets.components.keys()].filter((id) => id !== binding.componentId);
+  const nearMatch = findNearMatch(root, subName ? [...targets.names, ...otherIds] : targets.names);
   const allTargetsKnown = subName ? targets.allComponentsKnown : targets.allNamesKnown;
   if (!nearMatch && (mayBeHostData || !allTargetsKnown)) return null;
 

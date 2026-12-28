@@ -19,17 +19,20 @@ export interface BindingTargets {
 const BUILT_IN_TYPES = new Set<unknown>(COMPONENT_TYPES);
 const BIND_FIELD_REGEX = /^(fields|items)\[\d+\]\.bind$/;
 
-const NAME_SOURCES: Record<string, { list: string; key: string }> = {
-  form: { list: 'fields', key: 'name' },
-  tasklist: { list: 'items', key: 'id' },
-  table: { list: 'columns', key: 'key' },
-};
+const NAME_SOURCES = new Map([
+  ['form', { list: 'fields', key: 'name' }],
+  ['tasklist', { list: 'items', key: 'id' }],
+  ['table', { list: 'columns', key: 'key' }],
+]);
 
 /** Types whose names the runtime also stores at the top level, for `{{field_name}}`. */
 const STORED_BY_NAME = new Set(['form', 'tasklist']);
 
 /** Fields the renderers set on a component without the document naming them. */
-const RENDERER_FIELDS: Record<string, string> = { callout: 'dismissed', thinking: 'collapsed' };
+const RENDERER_FIELDS = new Map([
+  ['callout', 'dismissed'],
+  ['thinking', 'collapsed'],
+]);
 
 export function isBindDeclaration(field: string): boolean {
   return BIND_FIELD_REGEX.test(field);
@@ -50,7 +53,10 @@ export function collectBindingTargets(
 
   for (const block of blocks) addBlock(targets, block);
   for (const message of priorMessages ?? []) {
-    for (const block of extractMdmaBlocksFromMarkdown(message)) addBlock(targets, block);
+    const priorBlocks = extractMdmaBlocksFromMarkdown(message);
+    for (const block of priorBlocks) addBlock(targets, block);
+    const fenceCount = message.match(/^\s*```mdma/gm)?.length ?? 0;
+    if (fenceCount > priorBlocks.length) markIncomplete(targets);
   }
   for (const id of priorComponentIds ?? []) {
     if (!targets.components.has(id)) targets.components.set(id, null);
@@ -59,20 +65,22 @@ export function collectBindingTargets(
   return targets;
 }
 
+function markIncomplete(targets: BindingTargets): void {
+  targets.allComponentsKnown = false;
+  targets.allNamesKnown = false;
+}
+
 function addBlock(targets: BindingTargets, block: ParsedBlock): void {
   const { data } = block;
   if (data === null) {
-    if (block.parseError) {
-      targets.allComponentsKnown = false;
-      targets.allNamesKnown = false;
-    }
+    if (block.parseError) markIncomplete(targets);
     return;
   }
 
   if (!BUILT_IN_TYPES.has(data.type)) targets.allNamesKnown = false;
 
   const type = String(data.type);
-  const source = NAME_SOURCES[type];
+  const source = NAME_SOURCES.get(type);
   const declaredNames = source ? readNames(data[source.list], source.key) : null;
 
   if (STORED_BY_NAME.has(type)) {
@@ -80,7 +88,7 @@ function addBlock(targets: BindingTargets, block: ParsedBlock): void {
     else targets.allNamesKnown = false;
   }
 
-  const rendererField = RENDERER_FIELDS[type];
+  const rendererField = RENDERER_FIELDS.get(type);
   if (rendererField) targets.names.add(rendererField);
 
   for (const binding of extractBindings('', data)) {

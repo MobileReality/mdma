@@ -1,6 +1,5 @@
 const MIN_TYPO_LENGTH = 5;
 
-/** Finds the known name that `name` most likely misspells. */
 export function findNearMatch(name: string, known: Iterable<string>): string | undefined {
   const candidates = [...known].filter((candidate) => candidate !== name);
   return (
