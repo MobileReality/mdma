@@ -312,7 +312,10 @@ export function createMdmaAgentBridge(
       pendingInterrupts = pendingInterrupts.filter((i) => i.id !== interrupt.id);
       options.onInterrupt?.(pendingInterrupts); // notify the reduced (possibly empty) set
       await agent.runAgent({
-        resume: [{ interruptId: interrupt.id, payload: serializeAction(action) }],
+        // A denial is still an answer: `cancelled` would tell the agent nobody decided.
+        resume: [
+          { interruptId: interrupt.id, status: 'resolved', payload: serializeAction(action) },
+        ],
       });
       return;
     }
