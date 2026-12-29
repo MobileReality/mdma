@@ -43,6 +43,11 @@ export {
   type ComponentState,
 } from './attachable/registry.js';
 export {
+  HandlerChainLimitError,
+  type HandlerErrorInfo,
+  type HandlerHook,
+} from './attachable/handler-runner.js';
+export {
   registerCustomComponent,
   type CustomComponentRegistration,
   type CustomRegistrationTargets,

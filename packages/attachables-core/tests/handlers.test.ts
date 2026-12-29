@@ -34,12 +34,12 @@ describe('formHandler', () => {
       type: 'form',
       fields: [
         { name: 'email', type: 'email', label: 'Email' },
-        { name: 'agree', type: 'checkbox', label: 'Agree' },
+        { name: 'city', type: 'text', label: 'City', defaultValue: 'Warsaw' },
+        { name: 'agree', type: 'checkbox', label: 'Agree', defaultValue: false },
       ],
       onSubmit: 'submit-f1',
     });
-    expect(state.values.email).toBe('');
-    expect(state.values.agree).toBe(false);
+    expect(state.values).toEqual({ city: 'Warsaw', agree: false });
   });
 });
 

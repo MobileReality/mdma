@@ -664,7 +664,7 @@ export function createMdmaAgentBridge(
         const comp = store.getComponentState(componentId);
         if (!comp) continue; // this store doesn't contain that component
         for (const [field, value] of Object.entries(sharedState[componentId])) {
-          if (comp.values[field] !== value) {
+          if (comp.values[field] !== value || !isBound(store, componentId, field)) {
             store.dispatch({ type: 'FIELD_CHANGED', componentId, field, value });
           }
         }
@@ -806,6 +806,17 @@ function applyJsonPatch(base: MdmaSharedState, ops: unknown[]): MdmaSharedState 
     else obj[last] = value; // add | replace
   }
   return next as MdmaSharedState;
+}
+
+/**
+ * A handler's initial value is not bound, so an agent state that happens to equal it still has to
+ * be applied. Approvals are the exception: they bind only the status, under a dotted key.
+ */
+function isBound(store: DocumentStore, componentId: string, field: string): boolean {
+  const bindings = store.getBindings();
+  const own = bindings[componentId];
+  const isOwn = typeof own === 'object' && own !== null && Object.hasOwn(own, field);
+  return isOwn || Object.hasOwn(bindings, `${componentId}.status`);
 }
 
 /** Flatten a store action into a plain, serializable decision payload for the resume message. */
