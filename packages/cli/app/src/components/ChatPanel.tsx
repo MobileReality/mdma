@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { LlmSettingsPanel } from './LlmSettingsPanel.js';
 import { ChatInput } from './ui/ChatInput.js';
 import { PROVIDER_PRESETS } from '../lib/llm-client.js';
-import { loadApiKeys, saveApiKey, detectProvider } from '../lib/api-keys.js';
+import { saveApiKey, detectProvider, resolveApiKey } from '../lib/api-keys.js';
 import type { ChatMessage, LlmConfig } from '../lib/llm-client.js';
 
 interface ChatPanelProps {
@@ -34,11 +34,7 @@ export function ChatPanel({
   const handleConfigChange = (newConfig: LlmConfig) => {
     const provider = detectProvider(newConfig.baseUrl);
     if (provider) {
-      const savedKeys = loadApiKeys();
-      const resolvedKey =
-        newConfig.apiKey !== config.apiKey
-          ? newConfig.apiKey
-          : savedKeys[provider] || newConfig.apiKey;
+      const resolvedKey = resolveApiKey(config, newConfig, provider);
       if (newConfig.apiKey !== config.apiKey) saveApiKey(provider, newConfig.apiKey);
       onConfigChange({ ...newConfig, apiKey: resolvedKey });
     } else {

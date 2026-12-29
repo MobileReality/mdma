@@ -62,6 +62,13 @@ const MODEL_TO_PROMPT_VARIANT: Record<string, string> = {
   'anthropic/claude-haiku-5.5': 'anthropic/haiku-5.5',
   'anthropic/claude-opus-4-6': 'anthropic/opus-4.6',
   'anthropic/claude-sonnet-4-6': 'anthropic/sonnet',
+  // The same models under the ids TrustedRouter's list uses
+  'anthropic/claude-opus-4.8': 'anthropic/opus-4.8',
+  'anthropic/claude-opus-4.7': 'anthropic/opus-4.7',
+  'anthropic/claude-opus-4.6': 'anthropic/opus-4.6',
+  'anthropic/claude-sonnet-4.6': 'anthropic/sonnet',
+  'anthropic/claude-haiku-4.5': 'anthropic/haiku',
+  'anthropic/claude-fable-5': 'anthropic/fable-5',
 };
 
 /**

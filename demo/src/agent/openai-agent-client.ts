@@ -1,3 +1,4 @@
+import { trustedRouterHeaders } from '../trustedrouter.js';
 import type { AgentStreamEvent, ToolDefinition } from './anthropic-client.js';
 
 export interface OpenAIUserMessage {
@@ -163,6 +164,7 @@ export async function* streamOpenAIAgentMessages(
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
+        ...trustedRouterHeaders(baseUrl),
       },
       body: JSON.stringify({
         model,

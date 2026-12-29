@@ -1,6 +1,7 @@
 import { AUTHOR_PROMPT_VARIANTS } from '@mobile-reality/mdma-prompt-pack';
 import { memo, useState } from 'react';
 import { getDefaultPromptVariantForModel } from '../model-prompt-variant.js';
+import { TRUSTEDROUTER_FALLBACK_MODELS, useTrustedRouterModels } from '../trustedrouter.js';
 import type { AnthropicConfig } from './anthropic-client.js';
 
 const OWN_MODEL_URL_PLACEHOLDER = 'https://your-deployment.example.com/v1';
@@ -67,6 +68,8 @@ const PROVIDER_MODELS: Record<string, Array<{ value: string; label: string }>> =
     { value: 'anthropic/claude-sonnet-5', label: 'anthropic/claude-sonnet-5' },
     { value: 'anthropic/claude-haiku-5.5', label: 'anthropic/claude-haiku-5.5' },
   ],
+  // Replaced by the live list once it has loaded.
+  trustedrouter: TRUSTEDROUTER_FALLBACK_MODELS,
   'own-model': [{ value: 'mdma-26b', label: 'mdma-26b (our MDMA model)' }],
 };
 
@@ -74,6 +77,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   anthropic: 'anthropic',
   openai: 'openai',
   openrouter: 'openrouter',
+  trustedrouter: 'trustedrouter',
   'own-model': 'own MDMA model',
 };
 
@@ -81,6 +85,7 @@ const DEFAULT_MODELS: Record<string, string> = {
   anthropic: 'claude-sonnet-4-6',
   openai: 'gpt-5.5',
   openrouter: 'google/gemini-3.1-pro-preview',
+  trustedrouter: 'trustedrouter/auto',
   'own-model': 'mdma-26b',
 };
 
@@ -88,23 +93,27 @@ const API_KEY_LABELS: Record<string, string> = {
   anthropic: 'Anthropic API Key',
   openai: 'OpenAI API Key',
   openrouter: 'OpenRouter API Key',
+  trustedrouter: 'TrustedRouter API Key',
 };
 
 const API_KEY_PLACEHOLDERS: Record<string, string> = {
   anthropic: 'sk-ant-...',
   openai: 'sk-...',
   openrouter: 'sk-or-...',
+  trustedrouter: 'sk-tr-...',
 };
 
 function getApiKey(config: AnthropicConfig, provider: string): string {
   if (provider === 'openai') return config.openaiApiKey ?? '';
   if (provider === 'openrouter') return config.openrouterApiKey ?? '';
+  if (provider === 'trustedrouter') return config.trustedrouterApiKey ?? '';
   return config.apiKey;
 }
 
 function apiKeyPatch(provider: string, value: string): Partial<AnthropicConfig> {
   if (provider === 'openai') return { openaiApiKey: value };
   if (provider === 'openrouter') return { openrouterApiKey: value };
+  if (provider === 'trustedrouter') return { trustedrouterApiKey: value };
   return { apiKey: value };
 }
 
@@ -117,7 +126,13 @@ export const AgentSettings = memo(function AgentSettings({ config, onUpdate }: A
   const [open, setOpen] = useState(false);
 
   const provider = config.provider ?? 'anthropic';
-  const models = PROVIDER_MODELS[provider] ?? [];
+  const trustedRouterModels = useTrustedRouterModels(open && provider === 'trustedrouter');
+  const models =
+    provider === 'trustedrouter'
+      ? // The agent works through tool calls; keep the saved model selectable while the list loads.
+        trustedRouterModels.filter((m) => m.tools || m.value === config.model)
+      : (PROVIDER_MODELS[provider] ?? []);
+  const isListed = models.some((m) => m.value === config.model);
   // Our own endpoint has auth off, so it never needs a key.
   const needsKey = provider !== 'own-model';
   const missingKey = needsKey && !getApiKey(config, provider);
@@ -196,6 +211,9 @@ export const AgentSettings = memo(function AgentSettings({ config, onUpdate }: A
                   })
                 }
               >
+                {provider === 'trustedrouter' && !isListed && (
+                  <option value={config.model}>{config.model}</option>
+                )}
                 {models.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}

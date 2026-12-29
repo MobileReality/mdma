@@ -10,13 +10,15 @@ export interface AnthropicConfig {
    * 'own-model' routes the entire agent loop to our self-hosted mdma-26b
    * endpoint (OpenAI-compatible, tool-calling enabled) — no third-party model.
    */
-  provider?: 'anthropic' | 'openai' | 'openrouter' | 'own-model';
+  provider?: 'anthropic' | 'openai' | 'openrouter' | 'trustedrouter' | 'own-model';
   /** Anthropic API key */
   apiKey: string;
   /** OpenAI API key — stored separately so switching providers doesn't clear it */
   openaiApiKey?: string;
   /** OpenRouter API key */
   openrouterApiKey?: string;
+  /** TrustedRouter API key */
+  trustedrouterApiKey?: string;
   /**
    * Base URL of the self-hosted MDMA model endpoint (OpenAI-compatible).
    * Only used when provider is 'own-model'; falls back to
