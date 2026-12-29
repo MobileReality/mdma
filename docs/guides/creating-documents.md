@@ -81,7 +81,7 @@ In this example, the approval gate's `visible` property is bound to the `user_ro
 
 - Must start with `{{` and end with `}}`
 - The path must start with a letter or underscore
-- Only alphanumeric characters, underscores, and dots are allowed
+- After that, only letters, digits, underscores, hyphens, and dots are allowed
 - Dot notation traverses nested objects: `{{component_id.nested.value}}`
 
 ### What Can Be Bound
@@ -352,7 +352,13 @@ content: Warning: this is dangerous
 content: "Warning: this is dangerous"
 ```
 
-**Binding typos** -- A binding like `{{user_eamil}}` (typo) will silently resolve to `undefined`. The linter's `bindings-resolved` rule will warn about unresolvable bindings.
+**Binding typos** -- A binding like `{{user_eamil}}` (typo) will silently resolve to `undefined`. The validator's `binding-resolution` rule warns about it. What it can report depends on what you tell it about earlier messages:
+
+- By default it reports likely typos of a name in the document (swapped letters, or different case or separators), and unknown fields of a form or table in the document. Any other unknown name may belong to an earlier message, so it is not reported.
+- With `priorMessages` (the earlier assistant messages, or `[]` if there are none) it reports every binding whose target is in neither the document nor those messages. `validateConversation` does this for you.
+- With `priorComponentIds` it accepts bindings to those components, and reports other `{{component.field}}` bindings.
+
+A table's or chart's `data` binding usually names a value the host supplies, so it is reported only when it looks like a typo. If the host supplies other values, exclude the rule or omit `priorMessages`.
 
 **Missing options on select fields** -- A `type: select` field without `options` will fail schema validation.
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { bindingResolutionRule } from '../../src/rules/binding-resolution.js';
-import type { ValidationRuleContext, ParsedBlock } from '../../src/types.js';
+import type { ValidationRuleContext, ParsedBlock, ValidatorOptions } from '../../src/types.js';
 
 function createBlock(index: number, data: Record<string, unknown>): ParsedBlock {
   return {
@@ -14,14 +14,17 @@ function createBlock(index: number, data: Record<string, unknown>): ParsedBlock 
   };
 }
 
-function createContext(blocks: ParsedBlock[]): ValidationRuleContext {
+function createContext(
+  blocks: ParsedBlock[],
+  options: ValidatorOptions = {},
+): ValidationRuleContext {
   const idMap = new Map<string, number>();
   for (const block of blocks) {
     if (block.data && typeof block.data.id === 'string') {
       idMap.set(block.data.id, block.index);
     }
   }
-  return { blocks, idMap, issues: [], options: {} };
+  return { blocks, idMap, issues: [], options };
 }
 
 describe('binding-resolution rule', () => {
@@ -44,14 +47,17 @@ describe('binding-resolution rule', () => {
   });
 
   it('flags bindings referencing non-existent component IDs', () => {
-    const ctx = createContext([
-      createBlock(0, {
-        type: 'callout',
-        id: 'info',
-        content: 'hi',
-        visible: '{{missing_form.email}}',
-      }),
-    ]);
+    const ctx = createContext(
+      [
+        createBlock(0, {
+          type: 'callout',
+          id: 'info',
+          content: 'hi',
+          visible: '{{missing_form.email}}',
+        }),
+      ],
+      { priorMessages: [] },
+    );
     bindingResolutionRule.validate(ctx);
     expect(ctx.issues).toHaveLength(1);
     expect(ctx.issues[0].ruleId).toBe('binding-resolution');
@@ -100,7 +106,7 @@ describe('binding-resolution rule', () => {
     expect(ctx.issues).toHaveLength(0);
   });
 
-  it('flags deep binding referencing non-existent form field at info level', () => {
+  it('flags deep binding referencing non-existent form field', () => {
     const ctx = createContext([
       createBlock(0, {
         type: 'form',
@@ -116,7 +122,7 @@ describe('binding-resolution rule', () => {
     ]);
     bindingResolutionRule.validate(ctx);
     expect(ctx.issues).toHaveLength(1);
-    expect(ctx.issues[0].severity).toBe('info');
+    expect(ctx.issues[0].severity).toBe('warning');
     expect(ctx.issues[0].message).toContain('nonexistent');
     expect(ctx.issues[0].message).toContain('email');
   });
@@ -157,7 +163,7 @@ describe('binding-resolution rule', () => {
     ]);
     bindingResolutionRule.validate(ctx);
     expect(ctx.issues).toHaveLength(1);
-    expect(ctx.issues[0].severity).toBe('info');
+    expect(ctx.issues[0].severity).toBe('warning');
     expect(ctx.issues[0].message).toContain('missing');
   });
 

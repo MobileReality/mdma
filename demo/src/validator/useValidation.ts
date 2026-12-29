@@ -63,11 +63,15 @@ export function useValidation({
         validatedRef.current.add(msg.id);
 
         const priorComponentIds = collectPriorComponentIds(messages, msg.id);
+        const priorMessages = messages
+          .filter((prev) => prev.id < msg.id && prev.role === 'assistant' && prev.content)
+          .map((prev) => prev.content);
         const excludeRules = ALL_RULE_IDS.filter((r) => !variantRules.has(r));
         const expectedComps = resolveExpectedComponents(promptKey);
 
         const result = validate(msg.content, {
           ...(priorComponentIds.length > 0 && { priorComponentIds }),
+          priorMessages,
           ...(excludeRules.length > 0 && { exclude: excludeRules as ValidationRuleId[] }),
           ...(expectedComps && { expectedComponents: expectedComps }),
         });
