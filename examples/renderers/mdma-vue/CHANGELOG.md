@@ -1,5 +1,13 @@
 # mdma-example-vue
 
+## 0.0.6
+
+### Patch Changes
+
+- Updated dependencies [0aeb2dc]
+  - @mobile-reality/mdma-parser@0.3.3
+  - @mobile-reality/mdma-renderer-vue@0.4.0
+
 ## 0.0.5
 
 ### Patch Changes

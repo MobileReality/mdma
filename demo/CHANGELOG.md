@@ -1,5 +1,14 @@
 # @mobile-reality/mdma-demo
 
+## 0.0.20
+
+### Patch Changes
+
+- Updated dependencies [0aeb2dc]
+- Updated dependencies [0aeb2dc]
+  - @mobile-reality/mdma-parser@0.3.3
+  - @mobile-reality/mdma-validator@0.6.0
+
 ## 0.0.19
 
 ### Patch Changes
