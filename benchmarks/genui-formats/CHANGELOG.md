@@ -1,5 +1,12 @@
 # @mobile-reality/mdma-genui-format-benchmark
 
+## 0.0.4
+
+### Patch Changes
+
+- Updated dependencies [0aeb2dc]
+  - @mobile-reality/mdma-validator@0.6.0
+
 ## 0.0.3
 
 ### Patch Changes

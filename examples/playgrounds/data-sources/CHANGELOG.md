@@ -1,5 +1,12 @@
 # mdma-playground-data-sources
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [0aeb2dc]
+  - @mobile-reality/mdma-parser@0.3.3
+
 ## 0.0.2
 
 ### Patch Changes

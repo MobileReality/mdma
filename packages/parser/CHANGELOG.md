@@ -1,5 +1,11 @@
 # @mobile-reality/mdma-parser
 
+## 0.3.3
+
+### Patch Changes
+
+- 0aeb2dc: Mark `ErrorCodes.INVALID_BINDING` and `ErrorCodes.UNRESOLVED_BINDING` as deprecated. The parser never emits them; the validator's `binding-syntax` and `binding-resolution` rules report these problems.
+
 ## 0.3.2
 
 ### Patch Changes
