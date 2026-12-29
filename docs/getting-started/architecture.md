@@ -40,7 +40,7 @@ The specification package. Contains:
 - **Zod schemas** for all 10 component types, event log entries, policies, bindings, document metadata, and blueprint manifests
 - **TypeScript types** inferred from the schemas (`MdmaComponent`, `EventLogEntry`, `Policy`, etc.)
 - **AST type definitions** (`MdmaBlock`, `MdmaRoot`)
-- **Constants** (`MDMA_LANG_TAG = 'mdma'`, `MDMA_SPEC_VERSION = '0.1.0'`)
+- **Constants** (`MDMA_LANG_TAG = 'mdma'`, `MDMA_SPEC_VERSION = '0.2.0'`)
 - **Component schema registry** mapping type names to their Zod schemas
 
 Dependencies: `zod`

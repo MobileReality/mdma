@@ -4,15 +4,15 @@ Get up and running with MDMA in under five minutes.
 
 ## Prerequisites
 
-- Node.js >= 18
+- Node.js >= 22.22
 - pnpm >= 10
 
 ## Install
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/mr-mdma.git
-cd mr-mdma
+git clone https://github.com/MobileReality/mdma.git
+cd mdma
 
 # Install dependencies
 pnpm install
@@ -83,10 +83,17 @@ onComplete: onboarding-done
 Use `@mobile-reality/mdma-validator` to validate all MDMA blocks programmatically:
 
 ```typescript
-import { validateDocument } from '@mobile-reality/mdma-validator';
+import { readFileSync } from 'node:fs';
+import { validate } from '@mobile-reality/mdma-validator';
 
-const diagnostics = validateDocument(source, 'my-first-doc.md');
-// Returns errors and warnings for schema, IDs, bindings, PII, etc.
+const source = readFileSync('my-first-doc.md', 'utf8');
+const result = validate(source, {
+  // These two rules expect one workflow step per chat message; this file holds two.
+  exclude: ['flow-ordering', 'single-interactive-component'],
+});
+// result.ok      -- true if no unfixed errors
+// result.issues  -- errors, warnings, and infos for schema, IDs, bindings, PII, etc.
+// result.output  -- the Markdown with auto-fixes applied
 ```
 
 ## Parse Programmatically

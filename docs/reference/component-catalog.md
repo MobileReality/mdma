@@ -28,7 +28,7 @@ Collects structured user input through typed fields with validation.
 |----------|------|---------|-------------|
 | `type` | `"form"` | *required* | Must be `"form"`. |
 | `fields` | `FormField[]` | *required* | At least one field. |
-| `onSubmit` | `string` | -- | Action ID triggered on form submission. |
+| `onSubmit` | `string` | *required* | Action ID triggered on form submission. |
 
 ### FormField Properties
 
@@ -143,7 +143,7 @@ A clickable element that triggers an action. Optionally shows a confirmation dia
 | `type` | `"button"` | *required* | Must be `"button"`. |
 | `text` | `string` | *required* | Button label text. Min length 1. |
 | `variant` | `enum` | `"primary"` | One of: `primary`, `secondary`, `danger`, `ghost`. |
-| `onAction` | `string` | *required* | Action ID triggered on click. |
+| `onAction` | `string` | -- | Action ID triggered on click. |
 | `confirm` | `object` | -- | Optional confirmation dialog (see below). |
 
 ### Confirm Object
@@ -502,7 +502,7 @@ Renders data visualizations. Supports line, bar, area, and pie chart types.
 |----------|------|---------|-------------|
 | `type` | `"chart"` | *required* | Must be `"chart"`. |
 | `variant` | `enum` | `"line"` | One of: `line`, `bar`, `area`, `pie`. |
-| `data` | `string \| binding \| { source, params? }` | -- | CSV text, a binding expression, or a reference to a `series` [data source](../guides/external-data-sources.md). |
+| `data` | `string \| binding \| { source, params? }` | *required* | CSV text, a binding expression, or a reference to a `series` [data source](../guides/external-data-sources.md). |
 | `xAxis` | `string` | -- | X-axis field name. |
 | `yAxis` | `string \| string[]` | -- | Y-axis field name(s). |
 | `colors` | `string[]` | -- | Custom colors for data series. |

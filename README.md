@@ -221,7 +221,7 @@ Each cell shows the pass rate of the model-specialized MDMA_FIXER prompt variant
 | Component | Type key | Description |
 |-----------|----------|-------------|
 | **Form** | `form` | Multi-field forms with text, number, email, date, select, checkbox, textarea, and file fields. Supports validation, required fields, default values, and sensitive (PII) flags. Select options can be inline or loaded from an external data source. |
-| **Button** | `button` | Action buttons with `primary`, `secondary`, and `danger` variants. |
+| **Button** | `button` | Action buttons with `primary`, `secondary`, `danger`, and `ghost` variants. |
 | **Tasklist** | `tasklist` | Interactive checkbox task items with labels. |
 | **Table** | `table` | Data tables with typed columns and row data, inline or from an [external data source](docs/guides/external-data-sources.md). |
 | **Chart** | `chart` | **Table fallback by default** — renders chart data as a simple HTML table to avoid forcing a charting dependency (~400KB). Data can be inline CSV or an external data source. Override with your own renderer (e.g. recharts) via `customizations.components.chart` (see [Custom Chart Renderer](#custom-chart-renderer) below). |
@@ -613,10 +613,10 @@ For each component found in the message, the rule checks:
 
 ### LLM Error Recovery
 
-The parser handles three common LLM mistakes automatically during block extraction:
+`validate()` handles three common LLM mistakes automatically during block extraction. The colon-space fix is part of `@mobile-reality/mdma-parser`, so it also applies when you only parse; the other two are done by the validator alone:
 
 - **Colon-space in values** — `label: Step 1: Enter info` auto-quoted to `label: "Step 1: Enter info"`
-- **YAML `---` separators** — stripped before parsing
+- **YAML `---` separators** — stripped when the block does not parse as written
 - **Multiple components in one block** — split at each root-level `type:` line into separate blocks
 
 ## MCP Server

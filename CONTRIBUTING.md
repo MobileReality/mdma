@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js** 20+
+- **Node.js** 22.22+
 - **pnpm** 10+ (`corepack enable`)
 - **Git**
 
@@ -167,8 +167,7 @@ pnpm changeset
 
 ## Code Style
 
-- **Prettier** for formatting (`pnpm format`)
-- **ESLint** with `typescript-eslint`
+- **Biome** for formatting (`pnpm format`) and linting (`pnpm lint`), configured in `biome.json`
 - **TypeScript** strict mode, ESM-only
 - Prefix unused parameters with `_`
 
